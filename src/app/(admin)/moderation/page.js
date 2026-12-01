@@ -7,6 +7,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import axios from 'axios';
 import { useAuth } from '../../../context/AuthContext.js';
 import Pagination from '../../../components/Pagination.js';
@@ -41,6 +42,7 @@ import {
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
 
 export default function ModerationPage() {
+  const router = useRouter();
   const { accessToken, loading: authLoading } = useAuth();
   const [activeTab, setActiveTab] = useState('exhibitors'); // exhibitors, claims, events
 
@@ -1154,7 +1156,8 @@ export default function ModerationPage() {
                       return (
                         <tr
                           key={evt._id}
-                          className={`transition-colors group ${
+                          onClick={() => router.push(`/moderation/events/${evt._id}`)}
+                          className={`transition-colors group cursor-pointer ${
                             isSelected
                               ? 'bg-emerald-500/5 hover:bg-emerald-500/10'
                               : 'hover:bg-secondary/40'
@@ -1168,14 +1171,20 @@ export default function ModerationPage() {
                               className="h-4 w-4 rounded border-border text-primary focus:ring-primary cursor-pointer accent-primary align-middle"
                             />
                           </td>
-                          <td className="px-6 py-4 cursor-pointer font-medium" onClick={() => setSelectedEvent(evt)}>
-                            <p className="font-bold text-foreground group-hover:text-primary transition-colors flex items-center gap-1">
-                              {evt.title} <ExternalLink className="h-3.5 w-3.5 text-primary opacity-0 group-hover:opacity-100 transition-opacity" />
-                            </p>
-                            <p className="text-[11px] text-muted-foreground">{evt.venue || 'Exhibition Venue'}, {evt.city}</p>
-                            <p className="text-[10px] text-primary mt-0.5">
-                              {evt.startDate ? new Date(evt.startDate).toLocaleDateString() : ''} - {evt.endDate ? new Date(evt.endDate).toLocaleDateString() : ''}
-                            </p>
+                          <td className="px-6 py-4 font-medium">
+                            <Link
+                              href={`/moderation/events/${evt._id}`}
+                              onClick={(e) => e.stopPropagation()}
+                              className="block"
+                            >
+                              <p className="font-bold text-foreground group-hover:text-primary transition-colors flex items-center gap-1">
+                                {evt.title} <ExternalLink className="h-3.5 w-3.5 text-primary opacity-0 group-hover:opacity-100 transition-opacity" />
+                              </p>
+                              <p className="text-[11px] text-muted-foreground">{evt.venue || 'Exhibition Venue'}, {evt.city}</p>
+                              <p className="text-[10px] text-primary mt-0.5">
+                                {evt.startDate ? new Date(evt.startDate).toLocaleDateString() : ''} - {evt.endDate ? new Date(evt.endDate).toLocaleDateString() : ''}
+                              </p>
+                            </Link>
                           </td>
                           <td className="px-6 py-4">
                             <p className="font-bold text-foreground">{evt.organizer?.name || 'Onboarding Organiser'}</p>
@@ -1186,7 +1195,7 @@ export default function ModerationPage() {
                               <Clock className="h-3 w-3" /> Under Review
                             </span>
                           </td>
-                          <td className="px-6 py-4 text-right">
+                          <td className="px-6 py-4 text-right" onClick={(e) => e.stopPropagation()}>
                             <div className="flex items-center justify-end gap-2">
                               <Link
                                 href={`/moderation/events/${evt._id}`}
@@ -1267,17 +1276,27 @@ export default function ModerationPage() {
                   </thead>
                   <tbody className="divide-y divide-border">
                     {paginatedEventHistory.map((evt) => (
-                      <tr key={evt._id} className="hover:bg-secondary/40 transition-colors group">
-                        <td className="px-6 py-4 cursor-pointer font-medium" onClick={() => setSelectedEvent(evt)}>
-                          <p className="font-bold text-foreground group-hover:text-primary transition-colors flex items-center gap-1">
-                            {evt.title} <ExternalLink className="h-3.5 w-3.5 text-primary opacity-0 group-hover:opacity-100 transition-opacity" />
-                          </p>
-                          <p className="text-[11px] text-muted-foreground">{evt.venue || 'Exhibition Venue'}, {evt.city}</p>
-                          {evt.status === 'cancelled' && evt.rejectionReason && (
-                            <p className="mt-1 max-w-xl whitespace-pre-wrap text-[11px] text-destructive">
-                              <span className="font-bold">Rejection reason: </span>{evt.rejectionReason}
+                      <tr
+                        key={evt._id}
+                        onClick={() => router.push(`/moderation/events/${evt._id}`)}
+                        className="hover:bg-secondary/40 transition-colors group cursor-pointer"
+                      >
+                        <td className="px-6 py-4 font-medium">
+                          <Link
+                            href={`/moderation/events/${evt._id}`}
+                            onClick={(e) => e.stopPropagation()}
+                            className="block"
+                          >
+                            <p className="font-bold text-foreground group-hover:text-primary transition-colors flex items-center gap-1">
+                              {evt.title} <ExternalLink className="h-3.5 w-3.5 text-primary opacity-0 group-hover:opacity-100 transition-opacity" />
                             </p>
-                          )}
+                            <p className="text-[11px] text-muted-foreground">{evt.venue || 'Exhibition Venue'}, {evt.city}</p>
+                            {evt.status === 'cancelled' && evt.rejectionReason && (
+                              <p className="mt-1 max-w-xl whitespace-pre-wrap text-[11px] text-destructive">
+                                <span className="font-bold">Rejection reason: </span>{evt.rejectionReason}
+                              </p>
+                            )}
+                          </Link>
                         </td>
                         <td className="px-6 py-4">
                           <p className="font-bold text-foreground">{evt.organizer?.name || 'Onboarding Organiser'}</p>
@@ -1297,19 +1316,29 @@ export default function ModerationPage() {
                         <td className="px-6 py-4 text-muted-foreground font-medium">
                           {evt.updatedAt ? new Date(evt.updatedAt).toLocaleDateString() : 'Recently'}
                         </td>
-                        <td className="px-6 py-4 text-right">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setEventToDelete(evt);
-                            }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-500/20 bg-red-500/10 text-red-600 hover:bg-red-500/20 text-xs font-bold transition-all shadow-2xs cursor-pointer"
-                            title="Delete Event Permanently"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            <span>Delete</span>
-                          </button>
+                        <td className="px-6 py-4 text-right" onClick={(e) => e.stopPropagation()}>
+                          <div className="flex items-center justify-end gap-2">
+                            <Link
+                              href={`/moderation/events/${evt._id}`}
+                              className="inline-flex items-center gap-1 rounded-lg border border-border bg-secondary hover:bg-secondary/80 px-2.5 py-1.5 text-xs font-bold text-foreground transition-all"
+                              title="Review Event Details"
+                            >
+                              <Eye className="h-3.5 w-3.5" />
+                              <span>Review</span>
+                            </Link>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setEventToDelete(evt);
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-500/20 bg-red-500/10 text-red-600 hover:bg-red-500/20 text-xs font-bold transition-all shadow-2xs cursor-pointer"
+                              title="Delete Event Permanently"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>Delete</span>
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}

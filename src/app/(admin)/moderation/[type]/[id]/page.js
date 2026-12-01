@@ -12,6 +12,7 @@ import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import axios from 'axios';
 import { useAuth } from '@/context/AuthContext.js';
+import AdminEventDetailView from '@/components/AdminEventDetailView.js';
 import {
   ShieldCheck,
   CheckCircle2,
@@ -46,11 +47,19 @@ const EVENTS_PER_PAGE = 8;
 
 export default function ModerationDetailPage() {
   const params = useParams();
+  const type = Array.isArray(params?.type) ? params.type[0] : params?.type;
+  const id = Array.isArray(params?.id) ? params.id[0] : params?.id;
+
+  if (type === 'events') {
+    return <AdminEventDetailView eventId={id} source="moderation" />;
+  }
+
+  return <StandardModerationDetailView type={type} id={id} />;
+}
+
+function StandardModerationDetailView({ type, id }) {
   const router = useRouter();
   const { accessToken } = useAuth();
-
-  const type = params?.type; // 'exhibitors' | 'organizers' | 'events' | 'claims'
-  const id = params?.id;
 
   // Data States
   const [data, setData] = useState(null);

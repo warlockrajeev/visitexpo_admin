@@ -9,6 +9,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import axios from 'axios';
 import { useAuth } from '../../../context/AuthContext.js';
 import Pagination from '../../../components/Pagination.js';
@@ -217,6 +218,7 @@ const CURRENCY_OPTIONS = [
 ];
 
 export default function AdminEventsPage() {
+  const router = useRouter();
   const { accessToken, loading: authLoading } = useAuth();
 
   // Data states
@@ -837,10 +839,18 @@ export default function AdminEventsPage() {
                   const hasWpSync = !!event.wpPostId;
 
                   return (
-                    <tr key={event._id} className="hover:bg-muted/20 transition-colors">
+                    <tr
+                      key={event._id}
+                      onClick={() => router.push(`/events/${event._id}`)}
+                      className="hover:bg-muted/20 transition-colors cursor-pointer group"
+                    >
                       {/* Event Identity */}
                       <td className="px-3 py-1.5">
-                        <div className="flex items-center gap-2.5">
+                        <Link
+                          href={`/events/${event._id}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="flex items-center gap-2.5"
+                        >
                           <div className="h-8 w-11 rounded-lg bg-muted overflow-hidden shrink-0 border border-border/60 relative">
                             {event.banner ? (
                               <img src={event.banner} alt={event.title} className="h-full w-full object-cover" />
@@ -851,8 +861,9 @@ export default function AdminEventsPage() {
                             )}
                           </div>
                           <div className="min-w-0 max-w-[220px]">
-                            <h4 className="font-bold text-foreground truncate text-xs hover:text-primary transition-colors leading-tight" title={event.title}>
-                              {event.title}
+                            <h4 className="font-bold text-foreground truncate text-xs group-hover:text-primary transition-colors leading-tight flex items-center gap-1" title={event.title}>
+                              <span className="truncate">{event.title}</span>
+                              <ExternalLink className="h-3 w-3 text-primary opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
                             </h4>
                             <div className="flex items-center gap-1.5 mt-0.5">
                               {event.categories && event.categories[0] && (
@@ -865,7 +876,7 @@ export default function AdminEventsPage() {
                               </span>
                             </div>
                           </div>
-                        </div>
+                        </Link>
                       </td>
 
                       {/* Organizer */}
@@ -930,7 +941,7 @@ export default function AdminEventsPage() {
                       </td>
 
                       {/* WordPress Sync */}
-                      <td className="px-3 py-1.5 whitespace-nowrap">
+                      <td className="px-3 py-1.5 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                         {hasWpSync ? (
                           <div className="flex items-center gap-1.5">
                             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30">
@@ -963,8 +974,18 @@ export default function AdminEventsPage() {
                       </td>
 
                       {/* Actions */}
-                      <td className="px-3 py-1.5 text-right whitespace-nowrap">
+                      <td className="px-3 py-1.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-end gap-1">
+                          {/* Review Details Button */}
+                          <Link
+                            href={`/events/${event._id}`}
+                            className="inline-flex items-center gap-1 rounded-md border border-border bg-secondary hover:bg-secondary/80 px-2 py-1 text-[11px] font-bold text-foreground transition-all"
+                            title="Review Full Event Details"
+                          >
+                            <Eye className="h-3 w-3" />
+                            <span>Review</span>
+                          </Link>
+
                           {/* Edit Event Button */}
                           <button
                             onClick={() => handleOpenEdit(event)}
