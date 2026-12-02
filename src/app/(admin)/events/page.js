@@ -1046,15 +1046,15 @@ export default function AdminEventsPage() {
                             <span>Review</span>
                           </Link>
 
-                          {/* Edit Event Button */}
-                          <button
-                            onClick={() => handleOpenEdit(event)}
-                            className="inline-flex items-center gap-1 rounded-md bg-primary hover:bg-primary/90 px-2 py-1 text-[11px] font-bold text-primary-foreground shadow-2xs transition-all cursor-pointer"
-                            title="Edit Event"
+                          {/* Edit Event Button — Opens Frontend-Parity Visual Editor */}
+                          <Link
+                            href={`/events/${event._id}?edit=1`}
+                            className="inline-flex items-center gap-1 rounded-md bg-primary hover:bg-primary/90 px-2 py-1 text-[11px] font-bold text-primary-foreground shadow-2xs transition-all"
+                            title="Edit Event in Frontend Visual Editor"
                           >
                             <Edit className="h-3 w-3" />
                             <span>Edit</span>
-                          </button>
+                          </Link>
 
                           {/* Force Sync button */}
                           <button

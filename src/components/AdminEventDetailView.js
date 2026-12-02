@@ -2,13 +2,13 @@
 
 /**
  * @file AdminEventDetailView.js
- * @description Comprehensive Event Review & Edit page used by both
- * Events Management (`/events/[id]`) and Events Approval (`/moderation/events/[id]`).
- * Displays every event detail for thorough review and provides full inline editing
- * with real-time WordPress synchronization, plus Approve/Reject/Delete actions.
+ * @description Frontend-Parity Visual Event Review & WYSIWYG Editor for VisitAdmin.
+ * Used by both Events Management (`/events/[id]`) and Events Approval (`/moderation/events/[id]`).
+ * Renders the exact VisitExpo public Event Details page layout so Admins can edit
+ * any field directly in place and toggle Live Frontend Preview before saving & syncing to WordPress.
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import axios from 'axios';
@@ -16,6 +16,7 @@ import { useAuth } from '@/context/AuthContext.js';
 import { showSweetConfirm } from '@/utils/sweetalert.js';
 import {
   ArrowLeft,
+  ArrowRight,
   Calendar,
   Clock,
   MapPin,
@@ -50,10 +51,21 @@ import {
   Layers,
   Eye,
   EyeOff,
-  Lock
+  Lock,
+  Bookmark,
+  Bell,
+  Flag,
+  Star,
+  Store,
+  ChevronRight,
+  MonitorPlay,
+  SlidersHorizontal
 } from 'lucide-react';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+const CLIENT_SITE_URL =
+  process.env.NEXT_PUBLIC_CLIENT_URL ||
+  (process.env.NODE_ENV === 'production' ? 'https://client.visitexpo.in' : 'http://localhost:3000');
 
 const CATEGORIES_LIST = [
   'Technology & AI',
@@ -64,27 +76,81 @@ const CATEGORIES_LIST = [
   'Consumer Goods & Retail',
   'Automotive & Transport',
   'Real Estate, Building & Construction',
+  'Construction & Infra',
+  'Textile & Fashion',
+  'Travel & Tourism',
+  'Logistics & Cargo',
+  'Aerospace & Aviation',
+  'Art & Lifestyle',
+  'Trade Shows',
+  'Trade & Industry',
   'Services, Finance & Education'
 ];
 
 const POPULAR_CURRENCIES = [
-  { code: 'INR', label: 'INR (₹) - Indian Rupee' },
-  { code: 'USD', label: 'USD ($) - US Dollar' },
-  { code: 'EUR', label: 'EUR (€) - Euro' },
-  { code: 'GBP', label: 'GBP (£) - British Pound' },
-  { code: 'AED', label: 'AED - UAE Dirham' },
-  { code: 'SAR', label: 'SAR - Saudi Riyal' },
-  { code: 'SGD', label: 'SGD (S$) - Singapore Dollar' },
-  { code: 'AUD', label: 'AUD (A$) - Australian Dollar' },
-  { code: 'CAD', label: 'CAD (CA$) - Canadian Dollar' },
-  { code: 'JPY', label: 'JPY (¥) - Japanese Yen' }
+  { code: 'INR', symbol: '₹', label: 'INR (₹) - Indian Rupee' },
+  { code: 'USD', symbol: '$', label: 'USD ($) - US Dollar' },
+  { code: 'EUR', symbol: '€', label: 'EUR (€) - Euro' },
+  { code: 'GBP', symbol: '£', label: 'GBP (£) - British Pound' },
+  { code: 'AED', symbol: 'AED ', label: 'AED - UAE Dirham' },
+  { code: 'SAR', symbol: 'SAR ', label: 'SAR - Saudi Riyal' },
+  { code: 'SGD', symbol: 'S$', label: 'SGD (S$) - Singapore Dollar' },
+  { code: 'AUD', symbol: 'A$', label: 'AUD (A$) - Australian Dollar' },
+  { code: 'CAD', symbol: 'CA$', label: 'CAD (CA$) - Canadian Dollar' },
+  { code: 'JPY', symbol: '¥', label: 'JPY (¥) - Japanese Yen' }
 ];
 
-function formatDate(raw) {
-  if (!raw) return 'Not set';
-  const d = new Date(raw);
-  if (Number.isNaN(d.getTime())) return 'Not set';
-  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+function getCurrencySymbol(code = 'INR') {
+  const match = POPULAR_CURRENCIES.find((c) => c.code === String(code || 'INR').toUpperCase());
+  return match ? match.symbol : `${code} `;
+}
+
+function formatDateRangeFrontend(startRaw, endRaw, dateTBA = false) {
+  if (dateTBA) return 'To Be Announced';
+  if (!startRaw) return 'Dates To Be Announced';
+  const s = new Date(startRaw);
+  if (Number.isNaN(s.getTime())) return 'Dates To Be Announced';
+  const sMonth = s.toLocaleDateString('en-US', { month: 'short' });
+  const sDay = s.getDate();
+  const sYear = s.getFullYear();
+  if (!endRaw) return `${sMonth} ${sDay}, ${sYear}`;
+  const e = new Date(endRaw);
+  if (Number.isNaN(e.getTime()) || s.toDateString() === e.toDateString()) {
+    return `${sMonth} ${sDay}, ${sYear}`;
+  }
+  const eMonth = e.toLocaleDateString('en-US', { month: 'short' });
+  const eDay = e.getDate();
+  const eYear = e.getFullYear();
+  if (sMonth === eMonth && sYear === eYear) {
+    return `${sMonth} ${sDay} – ${eDay}, ${sYear}`;
+  }
+  if (sYear === eYear) {
+    return `${sMonth} ${sDay} – ${eMonth} ${eDay}, ${sYear}`;
+  }
+  return `${sMonth} ${sDay}, ${sYear} – ${eMonth} ${eDay}, ${eYear}`;
+}
+
+function formatLongDateRange(startRaw, endRaw, dateTBA = false) {
+  if (dateTBA) return 'To Be Announced';
+  if (!startRaw) return 'Not set';
+  const s = new Date(startRaw);
+  if (Number.isNaN(s.getTime())) return 'Not set';
+  const sStr = s.toLocaleDateString('en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric'
+  });
+  if (!endRaw) return sStr;
+  const e = new Date(endRaw);
+  if (Number.isNaN(e.getTime()) || s.toDateString() === e.toDateString()) return sStr;
+  const eStr = e.toLocaleDateString('en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric'
+  });
+  return `${sStr} – ${eStr}`;
 }
 
 function toInputDate(raw) {
@@ -95,19 +161,21 @@ function toInputDate(raw) {
 }
 
 function buildEditForm(ev) {
+  const categoriesArr = Array.isArray(ev.categories) ? ev.categories.filter(Boolean) : [];
   return {
     title: ev.title || '',
     slug: ev.slug || '',
     status: ev.status || 'draft',
     industry: ev.industry || '',
-    categoriesText: Array.isArray(ev.categories) ? ev.categories.join(', ') : '',
-    primaryCategory: Array.isArray(ev.categories) && ev.categories[0] ? ev.categories[0] : '',
+    categoriesText: categoriesArr.join(', '),
+    primaryCategory: categoriesArr[0] || '',
     tagsText: Array.isArray(ev.tags) ? ev.tags.join(', ') : '',
     eventType: ev.eventType || 'physical',
     excerpt: ev.excerpt || '',
     description: ev.description || '',
     startDate: toInputDate(ev.startDate),
     endDate: toInputDate(ev.endDate),
+    dateTBA: Boolean(ev.dateTBA),
     timings: ev.timings || '',
     venue: ev.venue || '',
     address: ev.address || '',
@@ -166,21 +234,30 @@ function buildEditForm(ev) {
   };
 }
 
+function getInitialEditFromUrl() {
+  if (typeof window === 'undefined') return false;
+  return new URLSearchParams(window.location.search).get('edit') === '1';
+}
+
 export default function AdminEventDetailView({ eventId, source = 'events' }) {
   const router = useRouter();
   const { accessToken, loading: authLoading } = useAuth();
 
   const [event, setEvent] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [isEditing, setIsEditing] = useState(false);
-  const [editTab, setEditTab] = useState('basic');
+  const [isEditing, setIsEditing] = useState(getInitialEditFromUrl);
+  // When editing: 'visual' = edit directly inside frontend layout, 'preview' = clean 1:1 visitor preview of unsaved edits
+  const [editorMode, setEditorMode] = useState('visual');
+  const [activeTab, setActiveTab] = useState('about');
+  const [descMode, setDescMode] = useState('split'); // 'write' | 'preview' | 'split'
   const [form, setForm] = useState(null);
 
-  // Add-item drafts inside Edit Mode
+  // Add-item drafts inside Visual Editor
   const [newGalleryUrl, setNewGalleryUrl] = useState('');
   const [newSchedule, setNewSchedule] = useState({ name: '', date: '' });
   const [newSponsor, setNewSponsor] = useState({ name: '', tier: 'Our Sponsors', link: '', logo: '' });
   const [newFaq, setNewFaq] = useState({ question: '', answer: '' });
+  const [showMediaInputs, setShowMediaInputs] = useState(false);
 
   const [saving, setSaving] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
@@ -195,45 +272,35 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
   const backHref = source === 'moderation' ? '/moderation' : '/events';
   const backLabel = source === 'moderation' ? 'Approval System' : 'Events Management';
 
-  const fetchEvent = useCallback(async () => {
-    if (!accessToken || !eventId) return;
-    setLoading(true);
-    try {
-      const res = await axios.get(`${API_URL}/admin/events/${eventId}`, {
+  useEffect(() => {
+    if (authLoading || !accessToken || !eventId) return;
+    let active = true;
+    axios
+      .get(`${API_URL}/admin/events/${eventId}`, {
         headers: { Authorization: `Bearer ${accessToken}` }
-      });
-      if (res.data?.success && res.data.data) {
-        setEvent(res.data.data);
-        setForm(buildEditForm(res.data.data));
-      } else {
+      })
+      .then((res) => {
+        if (!active) return;
+        if (res.data?.success && res.data.data) {
+          setEvent(res.data.data);
+          setForm(buildEditForm(res.data.data));
+        } else {
+          setEvent(null);
+        }
+      })
+      .catch((err) => {
+        if (!active) return;
+        console.error('[AdminEventDetailView] Failed to fetch event:', err);
+        setToast({ type: 'error', message: err.response?.data?.error || 'Failed to load event details.' });
         setEvent(null);
-      }
-    } catch (err) {
-      console.error('[AdminEventDetailView] Failed to fetch event:', err);
-      setToast({ type: 'error', message: err.response?.data?.error || 'Failed to load event details.' });
-      setEvent(null);
-    } finally {
-      setLoading(false);
-    }
-  }, [accessToken, eventId]);
-
-  useEffect(() => {
-    if (authLoading) return;
-    if (!accessToken) {
-      setLoading(false);
-      return;
-    }
-    fetchEvent();
-  }, [authLoading, accessToken, fetchEvent]);
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || !event || isEditing) return;
-    const sp = new URLSearchParams(window.location.search);
-    if (sp.get('edit') === '1') {
-      setForm(buildEditForm(event));
-      setIsEditing(true);
-    }
-  }, [event, isEditing]);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [authLoading, accessToken, eventId]);
 
   useEffect(() => {
     if (!toast) return;
@@ -241,16 +308,105 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
     return () => clearTimeout(t);
   }, [toast]);
 
+  // Unified live view model: always reflects unsaved edits in real time while editing
+  const live = useMemo(() => {
+    if (!event) return null;
+    if (!form) {
+      return {
+        ...event,
+        primaryCategory: Array.isArray(event.categories) && event.categories[0] ? event.categories[0] : 'Trade Show',
+        categoriesArr: Array.isArray(event.categories) ? event.categories.filter(Boolean) : [],
+        tagsArr: Array.isArray(event.tags) ? event.tags.filter(Boolean) : [],
+        orgDisplayName: event.orgName || event.organizer?.name || 'VisitExpo Organiser',
+        orgDisplayEmail: event.orgEmail || event.organizer?.contact?.email || event.organizer?.email || '',
+        orgDisplayPhone: event.orgPhone || event.organizer?.contact?.phone || '',
+        orgDisplayWebsite: event.orgWebsite || event.organizer?.website || '',
+        orgDisplayLogo: event.orgLogo || event.organizer?.logo || '',
+        showOrganizerDetails: Boolean(event.showOrganizerDetails)
+      };
+    }
+
+    const categoriesArr = (form.categoriesText || '')
+      .split(',')
+      .map((c) => c.trim())
+      .filter(Boolean);
+    const primaryCategory = form.primaryCategory || categoriesArr[0] || 'Trade Show';
+    const finalCategories = categoriesArr.length > 0 ? categoriesArr : [primaryCategory];
+    const tagsArr = (form.tagsText || '')
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean);
+
+    return {
+      ...event,
+      title: form.title,
+      slug: form.slug,
+      status: form.status,
+      industry: form.industry,
+      categories: finalCategories,
+      categoriesArr: finalCategories,
+      primaryCategory,
+      tags: tagsArr,
+      tagsArr,
+      eventType: form.eventType,
+      excerpt: form.excerpt,
+      description: form.description,
+      startDate: form.startDate || event.startDate,
+      endDate: form.endDate || event.endDate,
+      dateTBA: Boolean(form.dateTBA),
+      timings: form.timings,
+      venue: form.venue,
+      address: form.address,
+      city: form.city,
+      state: form.state,
+      country: form.country,
+      lat: form.lat,
+      lng: form.lng,
+      orgName: form.orgName,
+      orgEmail: form.orgEmail,
+      orgPhone: form.orgPhone,
+      orgWebsite: form.orgWebsite,
+      orgLogo: form.orgLogo,
+      orgDesc: form.orgDesc,
+      orgDisplayName: form.orgName || event.organizer?.name || 'VisitExpo Organiser',
+      orgDisplayEmail: form.orgEmail || event.organizer?.contact?.email || event.organizer?.email || '',
+      orgDisplayPhone: form.orgPhone || event.organizer?.contact?.phone || '',
+      orgDisplayWebsite: form.orgWebsite || event.organizer?.website || '',
+      orgDisplayLogo: form.orgLogo || event.organizer?.logo || '',
+      showOrganizerDetails: Boolean(form.showOrganizerDetails),
+      ticketingMode: form.ticketingMode,
+      isFreeEvent: form.ticketingMode === 'free',
+      paidTicketPrice: Number(form.paidTicketPrice) || 0,
+      currency: form.currency || 'INR',
+      freePassQuota: Number(form.freePassQuota) || 0,
+      freePassUntil: form.freePassUntil || null,
+      banner: form.banner,
+      bannerAlt: form.bannerAlt,
+      brochurePdf: form.brochurePdf,
+      promoVideoUrl: form.promoVideoUrl,
+      gallery: form.gallery || [],
+      socials: form.socials || {},
+      schedules: form.schedules || [],
+      sponsorsList: form.sponsorsList || [],
+      faqsList: form.faqsList || [],
+      seo: form.seo || {},
+      livestream: form.livestream || {},
+      virtualSettings: form.virtualSettings || {}
+    };
+  }, [event, form]);
+
   const handleStartEdit = () => {
     if (!event) return;
     setForm(buildEditForm(event));
-    setEditTab('basic');
     setIsEditing(true);
+    setEditorMode('visual');
   };
 
   const handleCancelEdit = () => {
     if (event) setForm(buildEditForm(event));
     setIsEditing(false);
+    setEditorMode('visual');
+    setShowMediaInputs(false);
   };
 
   const handleSave = async (e) => {
@@ -286,7 +442,11 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
 
       const finalSponsors = [...(form.sponsorsList || [])];
       if (newSponsor.name.trim()) {
-        finalSponsors.push({ ...newSponsor, name: newSponsor.name.trim(), tier: newSponsor.tier.trim() || 'Our Sponsors' });
+        finalSponsors.push({
+          ...newSponsor,
+          name: newSponsor.name.trim(),
+          tier: newSponsor.tier.trim() || 'Our Sponsors'
+        });
         setNewSponsor({ name: '', tier: 'Our Sponsors', link: '', logo: '' });
       }
 
@@ -364,6 +524,8 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
         setEvent(updated);
         setForm(buildEditForm(updated));
         setIsEditing(false);
+        setEditorMode('visual');
+        setShowMediaInputs(false);
         setToast({
           type: 'success',
           message: res.data.wpSynced
@@ -408,20 +570,28 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
         { headers: { Authorization: `Bearer ${accessToken}` } }
       );
       if (res.data?.success) {
+        const nextStatus = action === 'approve' ? 'published' : 'cancelled';
+        const updated = {
+          ...event,
+          ...(res.data.event || {}),
+          status: nextStatus,
+          rejectionReason: action === 'reject' ? reasonValue.trim() : ''
+        };
+        setEvent(updated);
+        setForm(buildEditForm(updated));
         setRejectModalOpen(false);
         setToast({
           type: 'success',
-          message: action === 'approve'
-            ? `Event "${event.title}" approved and published live!`
-            : `Event "${event.title}" rejected.`
+          message:
+            action === 'approve'
+              ? `Event "${event.title}" approved and published live.`
+              : `Event "${event.title}" rejected.`
         });
-        await fetchEvent();
       }
     } catch (err) {
-      console.error('[AdminEventDetailView] Moderation failed:', err);
       setToast({
         type: 'error',
-        message: err.response?.data?.error || 'Failed to update event approval status.'
+        message: err.response?.data?.error || `Failed to ${action} event.`
       });
     } finally {
       setActionLoading(false);
@@ -438,9 +608,12 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
         { headers: { Authorization: `Bearer ${accessToken}` } }
       );
       if (res.data?.success) {
-        setEvent((prev) =>
-          prev ? { ...prev, wpPostId: res.data.wpPostId, wpUrl: res.data.wpUrl } : prev
-        );
+        setEvent((prev) => ({
+          ...prev,
+          wpPostId: res.data.wpPostId || prev.wpPostId,
+          wpUrl: res.data.wpUrl || prev.wpUrl,
+          wpSyncedAt: new Date().toISOString()
+        }));
         setToast({
           type: 'success',
           message: `Synchronized "${event.title}" to WordPress (Post #${res.data.wpPostId}).`
@@ -458,7 +631,8 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
 
   const handleToggleOrganizerVisibility = async () => {
     if (!event?._id) return;
-    const nextPublic = !Boolean(event.showOrganizerDetails);
+    const currentVisible = Boolean(isEditing && form ? form.showOrganizerDetails : event.showOrganizerDetails);
+    const nextPublic = !currentVisible;
     setTogglingOrgVisibility(true);
     try {
       const res = await axios.put(
@@ -515,16 +689,16 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
     }
   };
 
-  if (loading) {
+  if (authLoading || (loading && accessToken)) {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 text-xs text-muted-foreground">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        <p className="font-semibold text-foreground">Loading full event inspection details...</p>
+        <p className="font-semibold text-foreground">Loading frontend-parity event studio...</p>
       </div>
     );
   }
 
-  if (!event) {
+  if (!event || !live) {
     return (
       <div className="max-w-xl mx-auto rounded-2xl border border-border bg-card p-10 text-center space-y-4">
         <AlertCircle className="h-12 w-12 text-destructive mx-auto" />
@@ -542,52 +716,60 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
     );
   }
 
-  const orgDisplayName = event.orgName || event.organizer?.name || 'VisitExpo Organiser';
-  const orgDisplayEmail =
-    event.orgEmail || event.organizer?.contact?.email || event.organizer?.email || 'Not provided';
-  const orgDisplayPhone = event.orgPhone || event.organizer?.contact?.phone || 'Not provided';
-  const orgDisplayWebsite = event.orgWebsite || event.organizer?.website || '';
-  const orgDisplayLogo = event.orgLogo || event.organizer?.logo || '';
-  const liveEventUrl = event.wpUrl || `https://visitexpo.in/event/${event.slug}`;
-  const isDraftOrPending = event.status === 'draft' || event.status === 'pending';
+  const canEditInline = isEditing && editorMode === 'visual' && Boolean(form);
+  const isCleanPreview = isEditing && editorMode === 'preview';
+  const isDraftOrPending = live.status === 'draft' || live.status === 'pending';
+  const liveWpUrl = event.wpUrl || `https://visitexpo.in/event/${live.slug}`;
+  const liveClientUrl = `${CLIENT_SITE_URL}/expo/${encodeURIComponent(live.slug || '')}`;
+  const mapQuery = [live.venue, live.address, live.city, live.state, live.country].filter(Boolean).join(', ');
+  const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery || 'India')}`;
 
   const statusMeta =
-    event.status === 'published'
+    live.status === 'published'
       ? {
           label: 'Published & Live',
-          cls: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30',
+          cls: 'bg-emerald-50 text-emerald-700 border-emerald-200',
           icon: CheckCircle2
         }
-      : event.status === 'cancelled'
+      : live.status === 'cancelled'
         ? {
             label: 'Rejected / Cancelled',
-            cls: 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30',
+            cls: 'bg-rose-50 text-rose-700 border-rose-200',
             icon: XCircle
           }
         : {
             label: 'Under Review (Draft)',
-            cls: 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30',
+            cls: 'bg-amber-50 text-amber-700 border-amber-200',
             icon: Clock
           };
   const StatusIcon = statusMeta.icon;
 
   const socialsEntries = [
-    { key: 'facebook', label: 'Facebook', value: event.socials?.facebook },
-    { key: 'linkedin', label: 'LinkedIn', value: event.socials?.linkedin },
-    { key: 'instagram', label: 'Instagram', value: event.socials?.instagram },
-    { key: 'twitter', label: 'X / Twitter', value: event.socials?.twitter },
-    { key: 'youtube', label: 'YouTube', value: event.socials?.youtube }
-  ].filter((s) => Boolean(s.value));
+    { key: 'facebook', label: 'Facebook', value: live.socials?.facebook },
+    { key: 'linkedin', label: 'LinkedIn', value: live.socials?.linkedin },
+    { key: 'instagram', label: 'Instagram', value: live.socials?.instagram },
+    { key: 'twitter', label: 'X / Twitter', value: live.socials?.twitter },
+    { key: 'youtube', label: 'YouTube', value: live.socials?.youtube }
+  ];
+  const filledSocials = socialsEntries.filter((s) => Boolean(s.value));
+
+  const currSymbol = getCurrencySymbol(live.currency);
+  const passSummaryLabel =
+    live.ticketingMode === 'paid'
+      ? `${currSymbol}${live.paidTicketPrice || 0} Paid Pass`
+      : live.ticketingMode === 'free_then_paid'
+        ? `Free Early Access → ${currSymbol}${live.paidTicketPrice || 0}`
+        : 'Free Visitor Pass';
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6 pb-16">
+    <div className="max-w-[1280px] mx-auto space-y-4 pb-20">
       {/* Feedback Toast */}
       {toast && (
         <div
           className={`fixed bottom-6 right-6 z-50 flex items-center gap-3 rounded-xl border px-4 py-3 text-xs font-semibold shadow-xl ${
             toast.type === 'success'
-              ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-700 dark:text-emerald-300 backdrop-blur-md'
-              : 'bg-rose-500/15 border-rose-500/30 text-rose-700 dark:text-rose-300 backdrop-blur-md'
+              ? 'bg-emerald-600 border-emerald-500 text-white'
+              : 'bg-rose-600 border-rose-500 text-white'
           }`}
         >
           {toast.type === 'success' ? (
@@ -596,38 +778,79 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
             <AlertTriangle className="h-4 w-4 shrink-0" />
           )}
           <span>{toast.message}</span>
-          <button type="button" onClick={() => setToast(null)} className="ml-1 hover:opacity-70">
+          <button type="button" onClick={() => setToast(null)} className="ml-1 hover:opacity-75 cursor-pointer">
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
       )}
 
-      {/* Breadcrumb & Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+      {/* ================================================================= */}
+      {/* STICKY ADMIN COMMAND TOOLBAR                                      */}
+      {/* ================================================================= */}
+      <div className="sticky top-2 z-30 rounded-2xl border border-zinc-200/90 bg-white/95 backdrop-blur-md px-4 py-3 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
           <Link
             href={backHref}
-            className="inline-flex items-center gap-1 font-semibold hover:text-primary transition-colors"
+            className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 px-2.5 py-1.5 text-xs font-bold text-zinc-700 transition-colors shrink-0"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>{backLabel}</span>
           </Link>
-          <span>/</span>
-          <span className="font-bold text-foreground truncate max-w-[260px] sm:max-w-md">
-            {event.title}
+          <span
+            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold shrink-0 ${statusMeta.cls}`}
+          >
+            <StatusIcon className="h-3 w-3" />
+            <span>{statusMeta.label}</span>
           </span>
+          {isEditing && (
+            <span className="hidden md:inline-flex items-center gap-1 rounded-full bg-violet-50 border border-violet-200 px-2.5 py-0.5 text-[11px] font-bold text-violet-700">
+              <Edit3 className="h-3 w-3" />
+              {editorMode === 'visual' ? 'Visual Live Editor Active' : 'Unsaved Frontend Preview'}
+            </span>
+          )}
         </div>
 
+        {/* Visual Edit vs Live Frontend Preview Switcher */}
+        {isEditing && (
+          <div className="inline-flex items-center rounded-xl border border-zinc-200 bg-zinc-100 p-1">
+            <button
+              type="button"
+              onClick={() => setEditorMode('visual')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all cursor-pointer ${
+                editorMode === 'visual'
+                  ? 'bg-zinc-900 text-white shadow-xs'
+                  : 'text-zinc-600 hover:text-zinc-900'
+              }`}
+            >
+              <Edit3 className="h-3.5 w-3.5" />
+              <span>Visual Editor</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditorMode('preview')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all cursor-pointer ${
+                editorMode === 'preview'
+                  ? 'bg-[#FF2E63] text-white shadow-xs'
+                  : 'text-zinc-600 hover:text-zinc-900'
+              }`}
+            >
+              <Eye className="h-3.5 w-3.5" />
+              <span>Frontend Preview</span>
+            </button>
+          </div>
+        )}
+
+        {/* Right Action Buttons */}
         <div className="flex flex-wrap items-center gap-2">
           {!isEditing ? (
             <>
               <button
                 type="button"
                 onClick={handleStartEdit}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-primary hover:bg-primary/90 px-4 py-2 text-xs font-bold text-primary-foreground shadow-sm transition-all cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 px-4 py-2 text-xs font-bold text-white shadow-xs transition-all cursor-pointer"
               >
                 <Edit3 className="h-3.5 w-3.5" />
-                <span>Edit Event Details</span>
+                <span>Edit Event</span>
               </button>
 
               {isDraftOrPending ? (
@@ -636,20 +859,16 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
                     type="button"
                     onClick={() => handleModerateStatus('approve')}
                     disabled={actionLoading}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-4 py-2 text-xs font-bold text-white shadow-sm transition-all cursor-pointer disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-4 py-2 text-xs font-bold text-white shadow-xs transition-all cursor-pointer disabled:opacity-50"
                   >
-                    {actionLoading ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Check className="h-3.5 w-3.5" />
-                    )}
+                    {actionLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
                     <span>Approve &amp; Publish</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => handleModerateStatus('reject')}
                     disabled={actionLoading}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 px-3.5 py-2 text-xs font-bold text-rose-600 dark:text-rose-400 transition-all cursor-pointer disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 px-3.5 py-2 text-xs font-bold text-rose-700 transition-all cursor-pointer disabled:opacity-50"
                   >
                     <X className="h-3.5 w-3.5" />
                     <span>Reject</span>
@@ -661,21 +880,21 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
                     type="button"
                     onClick={handleForceSyncWp}
                     disabled={syncingWp}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card hover:bg-secondary px-3.5 py-2 text-xs font-bold text-foreground transition-all cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 px-3.5 py-2 text-xs font-bold text-zinc-800 transition-all cursor-pointer"
                   >
                     {syncingWp ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
                     ) : (
-                      <UploadCloud className="h-3.5 w-3.5 text-blue-500" />
+                      <UploadCloud className="h-3.5 w-3.5 text-blue-600" />
                     )}
-                    <span>Sync WordPress</span>
+                    <span>Sync WP</span>
                   </button>
-                  {event.status === 'cancelled' && (
+                  {live.status === 'cancelled' && (
                     <button
                       type="button"
                       onClick={() => handleModerateStatus('approve')}
                       disabled={actionLoading}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-4 py-2 text-xs font-bold text-white shadow-sm transition-all cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-4 py-2 text-xs font-bold text-white shadow-xs cursor-pointer"
                     >
                       <Check className="h-3.5 w-3.5" />
                       <span>Approve &amp; Publish</span>
@@ -684,15 +903,25 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
                 </>
               )}
 
+              <a
+                href={liveClientUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 px-3 py-2 text-xs font-bold text-zinc-700 transition-all"
+                title="Open live user-facing event page"
+              >
+                <ExternalLink className="h-3.5 w-3.5 text-[#FF2E63]" />
+                <span className="hidden sm:inline">Live Page</span>
+              </a>
+
               <button
                 type="button"
                 onClick={handleDeleteEvent}
                 disabled={actionLoading}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/25 bg-rose-500/10 hover:bg-rose-500/20 px-3 py-2 text-xs font-bold text-rose-600 dark:text-rose-400 transition-all cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 px-3 py-2 text-xs font-bold text-rose-700 transition-all cursor-pointer"
                 title="Delete Event Permanently"
               >
                 <Trash2 className="h-3.5 w-3.5" />
-                <span>Delete</span>
               </button>
             </>
           ) : (
@@ -701,10 +930,10 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
                 type="button"
                 onClick={handleCancelEdit}
                 disabled={saving}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card hover:bg-secondary px-4 py-2 text-xs font-bold text-foreground cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 px-3.5 py-2 text-xs font-bold text-zinc-700 cursor-pointer"
               >
                 <X className="h-3.5 w-3.5" />
-                <span>Cancel Editing</span>
+                <span>Cancel</span>
               </button>
               <button
                 type="button"
@@ -720,1607 +949,2065 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
         </div>
       </div>
 
-      {/* Hero Summary Card */}
-      <div className="rounded-3xl border border-border bg-card overflow-hidden shadow-sm">
-        {event.banner && !isEditing && (
-          <div className="relative h-52 sm:h-64 w-full bg-muted overflow-hidden border-b border-border">
-            <img
-              src={event.banner}
-              alt={event.bannerAlt || event.title}
-              className="h-full w-full object-cover"
-            />
-            <div className="absolute top-3 left-3 flex flex-wrap items-center gap-2">
-              <span
-                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border bg-card/90 backdrop-blur-sm ${statusMeta.cls}`}
-              >
-                <StatusIcon className="h-3.5 w-3.5" />
-                {statusMeta.label}
-              </span>
-              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-black/75 text-white capitalize">
-                {event.eventType || 'physical'} Event
-              </span>
-            </div>
-            {event.wpPostId && (
-              <a
-                href={liveEventUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="absolute top-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-black/75 hover:bg-black px-3 py-1 text-xs font-bold text-white transition-colors"
-              >
-                <Globe className="h-3.5 w-3.5" />
-                <span>WP #{event.wpPostId}</span>
-                <ExternalLink className="h-3 w-3" />
-              </a>
-            )}
-          </div>
-        )}
-
-        <div className="p-6 space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
-            {(!event.banner || isEditing) && (
-              <span className={`inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-bold border ${statusMeta.cls}`}>
-                <StatusIcon className="h-3.5 w-3.5" />
-                {statusMeta.label}
-              </span>
-            )}
-            {Array.isArray(event.categories) &&
-              event.categories.map((cat, idx) => (
-                <span
-                  key={idx}
-                  className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-primary/10 text-primary border border-primary/20"
-                >
-                  {cat}
-                </span>
-              ))}
-            {event.industry && (
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-secondary text-foreground border border-border">
-                Industry: {event.industry}
-              </span>
-            )}
-            <span className="text-[11px] font-mono text-muted-foreground">/{event.slug}</span>
-          </div>
-
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-foreground">
-            {event.title}
-          </h1>
-
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
-              <Calendar className="h-4 w-4 text-primary" />
-              {event.dateTBA
-                ? 'Dates To Be Announced'
-                : `${formatDate(event.startDate)} – ${formatDate(event.endDate)}`}
+      {/* ================================================================= */}
+      {/* FRONTEND-STYLE EVENT PAGE CANVAS                                  */}
+      {/* ================================================================= */}
+      <form
+        onSubmit={handleSave}
+        className="rounded-3xl border border-zinc-200/80 bg-[#F8F9FA] p-4 sm:p-6 space-y-5 text-zinc-900"
+      >
+        {/* Frontend Breadcrumb Strip (matches client-dashboard/expo/[slug]) */}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500 px-1">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="inline-flex items-center gap-1 font-medium text-zinc-600">
+              <ChevronRight className="h-3 w-3 rotate-180" /> Back
             </span>
-            {event.timings && (
-              <span className="inline-flex items-center gap-1.5">
-                <Clock className="h-4 w-4 text-primary" />
-                {event.timings}
-              </span>
-            )}
-            <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
-              <MapPin className="h-4 w-4 text-primary" />
-              {[event.venue, event.city, event.state, event.country].filter(Boolean).join(', ')}
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <Building2 className="h-4 w-4 text-primary" />
-              {orgDisplayName}
+            <span>/</span>
+            <span>Home</span>
+            <span>/</span>
+            <span>{live.primaryCategory || 'Trade Shows'}</span>
+            <span>/</span>
+            <span className="font-bold text-zinc-900 truncate max-w-[260px] sm:max-w-md">
+              {live.title || 'Untitled Event'}
             </span>
           </div>
-
-          {event.status === 'cancelled' && event.rejectionReason && (
-            <div className="mt-3 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3.5 text-xs">
-              <p className="font-bold text-rose-600 dark:text-rose-400 mb-1">Rejection Reason</p>
-              <p className="whitespace-pre-wrap text-foreground">{event.rejectionReason}</p>
+          {canEditInline ? (
+            <div className="flex items-center gap-1.5 bg-white border border-zinc-200 rounded-lg px-2.5 py-1">
+              <span className="text-[10px] font-bold uppercase text-zinc-400">Slug:</span>
+              <span className="text-[11px] font-mono text-zinc-400">/expo/</span>
+              <input
+                type="text"
+                value={form.slug}
+                onChange={(e) => setForm((p) => ({ ...p, slug: e.target.value }))}
+                className="text-[11px] font-mono font-semibold text-zinc-800 bg-transparent outline-none w-44 sm:w-56"
+                placeholder="event-url-slug"
+              />
             </div>
-          )}
-
-          {event.isPostponed && (
-            <div className="mt-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs">
-              <p className="font-bold text-amber-700 dark:text-amber-300">Event Marked Postponed</p>
-              {event.postponedReason && (
-                <p className="text-foreground mt-0.5">{event.postponedReason}</p>
-              )}
-            </div>
+          ) : (
+            <span className="text-[11px] font-mono text-zinc-400">/expo/{live.slug}</span>
           )}
         </div>
-      </div>
 
-      {/* ===================================================================== */}
-      {/* EDIT MODE FORM */}
-      {/* ===================================================================== */}
-      {isEditing && form ? (
-        <form onSubmit={handleSave} className="rounded-3xl border border-border bg-card shadow-sm overflow-hidden">
-          {/* Edit Section Tabs */}
-          <div className="flex flex-wrap gap-1.5 border-b border-border bg-muted/20 px-5 py-3">
-            {[
-              { id: 'basic', label: 'Basic & Description', icon: FileText },
-              { id: 'dates', label: 'Dates & Venue', icon: MapPin },
-              { id: 'organizer', label: 'Organiser', icon: Building2 },
-              { id: 'ticketing', label: 'Ticketing', icon: Ticket },
-              { id: 'media', label: 'Media & Socials', icon: ImageIcon },
-              { id: 'extras', label: 'Schedules, Sponsors & FAQs', icon: Award },
-              { id: 'seo', label: 'SEO & Virtual', icon: Search }
-            ].map((tab) => {
-              const Icon = tab.icon;
-              const active = editTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setEditTab(tab.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-all cursor-pointer ${
-                    active
-                      ? 'bg-primary text-primary-foreground shadow-xs'
-                      : 'bg-background border border-border text-muted-foreground hover:text-foreground'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="p-6 space-y-5">
-            {editTab === 'basic' && (
-              <div className="space-y-4">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                      Event Title *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={form.title}
-                      onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))}
-                      className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs text-foreground"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                      URL Slug
-                    </label>
-                    <input
-                      type="text"
-                      value={form.slug}
-                      onChange={(e) => setForm((p) => ({ ...p, slug: e.target.value }))}
-                      className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-mono text-foreground"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                      Status
-                    </label>
-                    <select
-                      value={form.status}
-                      onChange={(e) => setForm((p) => ({ ...p, status: e.target.value }))}
-                      className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground"
-                    >
-                      <option value="published">Published (Live)</option>
-                      <option value="draft">Draft / Under Review</option>
-                      <option value="cancelled">Cancelled / Rejected</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                      Primary Category
-                    </label>
-                    <select
-                      value={form.primaryCategory}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setForm((p) => ({
-                          ...p,
-                          primaryCategory: val,
-                          categoriesText: val
-                        }));
-                      }}
-                      className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground"
-                    >
-                      <option value="">Select Category</option>
-                      {CATEGORIES_LIST.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                      Event Format
-                    </label>
-                    <select
-                      value={form.eventType}
-                      onChange={(e) => setForm((p) => ({ ...p, eventType: e.target.value }))}
-                      className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground"
-                    >
-                      <option value="physical">Physical (In-Person)</option>
-                      <option value="hybrid">Hybrid</option>
-                      <option value="virtual">Virtual Only</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                      All Categories (comma-separated)
-                    </label>
-                    <input
-                      type="text"
-                      value={form.categoriesText}
-                      onChange={(e) => setForm((p) => ({ ...p, categoriesText: e.target.value }))}
-                      className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs text-foreground"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                      Industry Sector
-                    </label>
-                    <input
-                      type="text"
-                      value={form.industry}
-                      onChange={(e) => setForm((p) => ({ ...p, industry: e.target.value }))}
-                      className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs text-foreground"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                      Tags (comma-separated)
-                    </label>
-                    <input
-                      type="text"
-                      value={form.tagsText}
-                      onChange={(e) => setForm((p) => ({ ...p, tagsText: e.target.value }))}
-                      className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs text-foreground"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                    Short Excerpt / Summary
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={form.excerpt}
-                    onChange={(e) => setForm((p) => ({ ...p, excerpt: e.target.value }))}
-                    className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs text-foreground"
+        {/* =============================================================== */}
+        {/* FRONTEND HERO CARD (Exact mirror of ExpoDetailClient.js)         */}
+        {/* =============================================================== */}
+        <div className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 shadow-xs space-y-4">
+          <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-5">
+            {/* Left Side: Thumbnail + Badges + Date + Title + Meta + Venue */}
+            <div className="flex flex-col sm:flex-row items-start gap-4 flex-1 min-w-0">
+              {/* Square Event Thumbnail */}
+              <div className="relative h-20 w-20 sm:h-24 sm:w-24 rounded-2xl border border-zinc-200 bg-zinc-50 overflow-hidden shrink-0 shadow-2xs group">
+                {live.banner ? (
+                  <img
+                    src={live.banner}
+                    alt={live.bannerAlt || live.title}
+                    className="h-full w-full object-cover"
                   />
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                    Full Event Description (HTML or Plain Text)
-                  </label>
-                  <textarea
-                    rows={8}
-                    value={form.description}
-                    onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}
-                    className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-xs text-foreground leading-relaxed"
-                  />
-                </div>
+                ) : (
+                  <div className="h-full w-full flex flex-col items-center justify-center text-zinc-400 gap-1">
+                    <ImageIcon className="h-6 w-6" />
+                    <span className="text-[9px] font-bold">No Image</span>
+                  </div>
+                )}
+                {canEditInline && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('about');
+                      setShowMediaInputs((v) => !v);
+                    }}
+                    className="absolute inset-0 bg-black/55 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white text-[10px] font-bold gap-0.5 cursor-pointer"
+                  >
+                    <ImageIcon className="h-4 w-4" />
+                    <span>Edit Media</span>
+                  </button>
+                )}
               </div>
-            )}
 
-            {editTab === 'dates' && (
-              <div className="space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                      Start Date
-                    </label>
+              {/* Hero Core Details */}
+              <div className="flex-1 min-w-0 space-y-2">
+                {/* Top Pill Badges */}
+                <div className="flex flex-wrap items-center gap-2">
+                  {canEditInline ? (
+                    <>
+                      <select
+                        value={form.eventType}
+                        onChange={(e) => setForm((p) => ({ ...p, eventType: e.target.value }))}
+                        className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 outline-none cursor-pointer"
+                        title="Event Format"
+                      >
+                        <option value="physical">In-Person Expo</option>
+                        <option value="hybrid">Hybrid Expo</option>
+                        <option value="virtual">Virtual Expo</option>
+                      </select>
+                      <select
+                        value={form.status}
+                        onChange={(e) => setForm((p) => ({ ...p, status: e.target.value }))}
+                        className="rounded-full bg-[#FF2E63] text-white px-2.5 py-0.5 text-[11px] font-bold outline-none cursor-pointer"
+                        title="Publishing Status"
+                      >
+                        <option value="published" className="text-zinc-900 bg-white">
+                          Published (Live)
+                        </option>
+                        <option value="draft" className="text-zinc-900 bg-white">
+                          Draft / Under Review
+                        </option>
+                        <option value="cancelled" className="text-zinc-900 bg-white">
+                          Cancelled / Rejected
+                        </option>
+                      </select>
+                      <select
+                        value={form.primaryCategory}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setForm((p) => ({
+                            ...p,
+                            primaryCategory: val,
+                            categoriesText: val
+                              ? [val, ...p.categoriesText.split(',').map((s) => s.trim()).filter((s) => s && s !== val && s !== p.primaryCategory)].join(', ')
+                              : p.categoriesText
+                          }));
+                        }}
+                        className="rounded-full bg-zinc-100 border border-zinc-200 px-2.5 py-0.5 text-[11px] font-bold text-zinc-700 outline-none cursor-pointer"
+                        title="Primary Category"
+                      >
+                        <option value="">Select Category</option>
+                        {CATEGORIES_LIST.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </select>
+                    </>
+                  ) : (
+                    <>
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 capitalize">
+                        {live.eventType === 'virtual'
+                          ? 'Virtual Expo'
+                          : live.eventType === 'hybrid'
+                            ? 'Hybrid Expo'
+                            : 'In-Person Expo'}
+                      </span>
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#FF2E63] text-white">
+                        Featured
+                      </span>
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-zinc-100 text-zinc-700 border border-zinc-200">
+                        <Star className="h-3 w-3 text-[#FFCC00] fill-[#FFCC00]" /> Add a review
+                      </span>
+                    </>
+                  )}
+                </div>
+
+                {/* Pink Date Row */}
+                {canEditInline ? (
+                  <div className="flex flex-wrap items-center gap-2 rounded-xl bg-rose-50/70 border border-rose-200/80 px-3 py-2">
+                    <Calendar className="h-4 w-4 text-[#FF2E63] shrink-0" />
                     <input
                       type="date"
                       value={form.startDate}
                       onChange={(e) => setForm((p) => ({ ...p, startDate: e.target.value }))}
-                      className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs text-foreground"
+                      className="rounded-lg border border-rose-200 bg-white px-2 py-1 text-xs font-semibold text-zinc-900 outline-none focus:border-[#FF2E63]"
                     />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                      End Date
-                    </label>
+                    <span className="text-xs font-bold text-rose-500">to</span>
                     <input
                       type="date"
                       value={form.endDate}
                       onChange={(e) => setForm((p) => ({ ...p, endDate: e.target.value }))}
-                      className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs text-foreground"
+                      className="rounded-lg border border-rose-200 bg-white px-2 py-1 text-xs font-semibold text-zinc-900 outline-none focus:border-[#FF2E63]"
                     />
+                    <div className="flex items-center gap-1.5 ml-auto">
+                      <Clock className="h-3.5 w-3.5 text-zinc-400" />
+                      <input
+                        type="text"
+                        value={form.timings}
+                        onChange={(e) => setForm((p) => ({ ...p, timings: e.target.value }))}
+                        placeholder="09:00 AM - 06:00 PM"
+                        className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-800 outline-none w-44 focus:border-[#FF2E63]"
+                      />
+                    </div>
                   </div>
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                      Show Timings
-                    </label>
-                    <input
-                      type="text"
-                      value={form.timings}
-                      onChange={(e) => setForm((p) => ({ ...p, timings: e.target.value }))}
-                      placeholder="10:00 AM - 06:00 PM"
-                      className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs text-foreground"
-                    />
+                ) : (
+                  <div className="flex items-center gap-2 text-xs sm:text-sm font-extrabold text-[#FF2E63]">
+                    <Calendar className="h-4 w-4 shrink-0" />
+                    <span>{formatDateRangeFrontend(live.startDate, live.endDate, live.dateTBA)}</span>
+                    {live.timings && (
+                      <span className="text-xs font-medium text-zinc-500 ml-1">• {live.timings}</span>
+                    )}
                   </div>
+                )}
+
+                {/* Event Title (Inline Editable right in the Hero!) */}
+                {canEditInline ? (
+                  <input
+                    type="text"
+                    required
+                    value={form.title}
+                    onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))}
+                    placeholder="Enter Event Title *"
+                    className="w-full text-2xl sm:text-3xl font-black tracking-tight text-zinc-950 bg-amber-50/40 border border-dashed border-amber-400/80 focus:border-[#FF2E63] focus:bg-white rounded-xl px-3 py-1.5 outline-none transition-colors"
+                  />
+                ) : (
+                  <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-zinc-950 leading-tight">
+                    {live.title}
+                  </h1>
+                )}
+
+                {/* Rating, Category & Organiser Inline Line */}
+                <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-600">
+                  <span className="inline-flex items-center gap-1 font-bold text-amber-600">
+                    <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" /> 0.0
+                    <span className="font-normal text-zinc-400">(0 Ratings)</span>
+                  </span>
+                  <span className="text-zinc-300">•</span>
+                  <span className="font-semibold text-zinc-800">{live.primaryCategory || 'Trade Show'}</span>
+                  {live.showOrganizerDetails ? (
+                    <>
+                      <span className="text-zinc-300">•</span>
+                      <span className="inline-flex items-center gap-1">
+                        <Building2 className="h-3.5 w-3.5 text-zinc-400" />
+                        <span>Organized by:</span>
+                        <strong className="text-zinc-900">{live.orgDisplayName}</strong>
+                      </span>
+                    </>
+                  ) : !isCleanPreview ? (
+                    <>
+                      <span className="text-zinc-300">•</span>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-700">
+                        <Lock className="h-2.5 w-2.5" /> Organiser hidden on frontend
+                      </span>
+                    </>
+                  ) : null}
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                      Venue Name
-                    </label>
-                    <input
-                      type="text"
-                      value={form.venue}
-                      onChange={(e) => setForm((p) => ({ ...p, venue: e.target.value }))}
-                      className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs text-foreground"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                      Full Street Address
-                    </label>
-                    <input
-                      type="text"
-                      value={form.address}
-                      onChange={(e) => setForm((p) => ({ ...p, address: e.target.value }))}
-                      className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs text-foreground"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                      City
-                    </label>
+                {/* Venue & City Location Row */}
+                {canEditInline ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 pt-1">
+                    <div className="sm:col-span-2 relative">
+                      <MapPin className="h-3.5 w-3.5 text-[#FF2E63] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={form.venue}
+                        onChange={(e) => setForm((p) => ({ ...p, venue: e.target.value }))}
+                        placeholder="Venue Name (e.g. Jio World Convention Centre)"
+                        className="w-full rounded-lg border border-zinc-200 bg-zinc-50 focus:bg-white focus:border-[#FF2E63] pl-8 pr-2.5 py-1.5 text-xs font-bold text-zinc-900 outline-none"
+                      />
+                    </div>
                     <input
                       type="text"
                       value={form.city}
                       onChange={(e) => setForm((p) => ({ ...p, city: e.target.value }))}
-                      className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs text-foreground"
+                      placeholder="City"
+                      className="rounded-lg border border-zinc-200 bg-zinc-50 focus:bg-white focus:border-[#FF2E63] px-2.5 py-1.5 text-xs font-semibold text-zinc-800 outline-none"
                     />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                      State / Province
-                    </label>
-                    <input
-                      type="text"
-                      value={form.state}
-                      onChange={(e) => setForm((p) => ({ ...p, state: e.target.value }))}
-                      className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs text-foreground"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                      Country
-                    </label>
                     <input
                       type="text"
                       value={form.country}
                       onChange={(e) => setForm((p) => ({ ...p, country: e.target.value }))}
-                      className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs text-foreground"
+                      placeholder="Country"
+                      className="rounded-lg border border-zinc-200 bg-zinc-50 focus:bg-white focus:border-[#FF2E63] px-2.5 py-1.5 text-xs font-semibold text-zinc-800 outline-none"
                     />
                   </div>
-                </div>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs">
+                    <span className="inline-flex items-center gap-1.5 font-extrabold text-zinc-900 bg-zinc-100 px-2.5 py-1 rounded-lg border border-zinc-200">
+                      <MapPin className="h-3.5 w-3.5 text-[#FF2E63] shrink-0" />
+                      <span>{live.venue || live.city || 'Exhibition Center'}</span>
+                    </span>
+                    <span className="text-zinc-600 font-medium">
+                      {[live.city, live.country].filter(Boolean).join(', ')}
+                    </span>
+                    <a
+                      href={mapUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-[#FF2E63] font-bold hover:underline"
+                    >
+                      <span>View Map</span>
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </div>
+                )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                      Latitude (optional)
-                    </label>
-                    <input
-                      type="number"
-                      step="any"
-                      value={form.lat}
-                      onChange={(e) => setForm((p) => ({ ...p, lat: e.target.value }))}
-                      className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs text-foreground"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                      Longitude (optional)
-                    </label>
-                    <input
-                      type="number"
-                      step="any"
-                      value={form.lng}
-                      onChange={(e) => setForm((p) => ({ ...p, lng: e.target.value }))}
-                      className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs text-foreground"
-                    />
-                  </div>
+                {/* Stats Preview Line */}
+                <div className="flex items-center gap-3 text-xs text-zinc-500 pt-1">
+                  <span>
+                    <strong className="text-zinc-900">0</strong> Interested
+                  </span>
+                  <span>
+                    <strong className="text-zinc-900">0</strong> Followers
+                  </span>
+                  <span className="text-[#FF2E63] font-semibold">View Attendee Directory →</span>
                 </div>
               </div>
-            )}
+            </div>
 
-            {editTab === 'organizer' && (
-              <div className="space-y-4">
-                <div className="rounded-xl border border-border bg-muted/20 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <p className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                      {form.showOrganizerDetails ? (
-                        <Eye className="h-3.5 w-3.5 text-emerald-600" />
-                      ) : (
-                        <Lock className="h-3.5 w-3.5 text-amber-600" />
-                      )}
-                      Public Visibility on User Event Page
-                    </p>
-                    <p className="text-[11px] text-muted-foreground mt-0.5">
-                      Organiser details are hidden by default and only visible to Admins unless made public.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setForm((p) => ({ ...p, showOrganizerDetails: !p.showOrganizerDetails }))}
-                    className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors shrink-0 ${
-                      form.showOrganizerDetails
-                        ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                        : 'bg-zinc-900 text-white hover:bg-zinc-800'
-                    }`}
+            {/* Right Side: Frontend Action Buttons Visual Preview */}
+            <div className="flex flex-col items-start lg:items-end gap-3 shrink-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { label: 'Save', icon: Bookmark },
+                  { label: 'Share', icon: Share2 },
+                  { label: 'Add to Calendar', icon: Calendar },
+                  { label: 'Report', icon: Flag }
+                ].map(({ label, icon: Icon }) => (
+                  <span
+                    key={label}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-zinc-600 select-none"
                   >
-                    {form.showOrganizerDetails ? (
-                      <>
-                        <Eye className="h-3.5 w-3.5" /> Public (Click to Hide)
-                      </>
-                    ) : (
-                      <>
-                        <Globe className="h-3.5 w-3.5" /> Make Public
-                      </>
-                    )}
-                  </button>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                      Organiser Name
-                    </label>
-                    <input
-                      type="text"
-                      value={form.orgName}
-                      onChange={(e) => setForm((p) => ({ ...p, orgName: e.target.value }))}
-                      className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs text-foreground"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                      Organiser Email
-                    </label>
-                    <input
-                      type="email"
-                      value={form.orgEmail}
-                      onChange={(e) => setForm((p) => ({ ...p, orgEmail: e.target.value }))}
-                      className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs text-foreground"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                      Organiser Phone
-                    </label>
-                    <input
-                      type="text"
-                      value={form.orgPhone}
-                      onChange={(e) => setForm((p) => ({ ...p, orgPhone: e.target.value }))}
-                      className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs text-foreground"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                      Organiser Website
-                    </label>
-                    <input
-                      type="url"
-                      value={form.orgWebsite}
-                      onChange={(e) => setForm((p) => ({ ...p, orgWebsite: e.target.value }))}
-                      className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs text-foreground"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                    Organiser Logo URL
-                  </label>
-                  <input
-                    type="url"
-                    value={form.orgLogo}
-                    onChange={(e) => setForm((p) => ({ ...p, orgLogo: e.target.value }))}
-                    className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs text-foreground"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                    Organiser Bio / About
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={form.orgDesc}
-                    onChange={(e) => setForm((p) => ({ ...p, orgDesc: e.target.value }))}
-                    className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs text-foreground"
-                  />
-                </div>
+                    <Icon className="h-3 w-3 text-zinc-400" />
+                    <span>{label}</span>
+                  </span>
+                ))}
               </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center justify-center rounded-xl bg-[#FFCC00] px-5 py-2.5 text-xs font-extrabold text-zinc-950 shadow-2xs select-none">
+                  Interested
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 px-4 py-2.5 text-xs font-bold text-white shadow-2xs select-none">
+                  <Bell className="h-3.5 w-3.5" />
+                  <span>Follow Event</span>
+                  <span className="rounded-full bg-zinc-700 px-1.5 py-0.5 text-[10px]">0</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-2.5 text-xs font-bold text-zinc-900 select-none">
+                  <span>Request Booth</span>
+                  <span className="rounded-full bg-zinc-900 text-white px-1.5 py-0.5 text-[10px]">0</span>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Alerts for Rejection or Postponement */}
+          {live.status === 'cancelled' && event.rejectionReason && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs">
+              <p className="font-bold text-rose-700 mb-0.5">Rejection Reason</p>
+              <p className="whitespace-pre-wrap text-zinc-800">{event.rejectionReason}</p>
+            </div>
+          )}
+          {event.isPostponed && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs">
+              <p className="font-bold text-amber-800">Event Marked Postponed</p>
+              {event.postponedReason && <p className="text-zinc-800 mt-0.5">{event.postponedReason}</p>}
+            </div>
+          )}
+        </div>
+
+        {/* =============================================================== */}
+        {/* FRONTEND TAB BAR (Exact mirror of ExpoDetailClient.js)           */}
+        {/* =============================================================== */}
+        <div className="rounded-xl border border-zinc-200 bg-white px-3 sm:px-5 shadow-2xs overflow-x-auto">
+          <div className="flex items-center gap-5 min-w-max">
+            {[
+              { id: 'about', label: 'About' },
+              { id: 'virtual', label: 'Virtual Hub & Live Stream', dot: true },
+              { id: 'deals', label: 'Ticketing & Deals' },
+              { id: 'media', label: 'Media & Socials' },
+              { id: 'seo', label: 'SEO & Taxonomy' }
+            ].map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`relative py-3.5 text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                    active ? 'text-[#FF2E63]' : 'text-zinc-600 hover:text-zinc-950'
+                  }`}
+                >
+                  {tab.dot && <span className="h-2 w-2 rounded-full bg-[#FF2E63]" />}
+                  <span>{tab.label}</span>
+                  {active && (
+                    <span className="absolute bottom-0 left-0 right-0 h-[3px] rounded-t-full bg-[#FF2E63]" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* =============================================================== */}
+        {/* 2-COLUMN FRONTEND BODY (8 Cols Content + 4 Cols Sidebar)        */}
+        {/* =============================================================== */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* LEFT 8 COLUMNS */}
+          <div className="lg:col-span-8 space-y-5">
+            {activeTab === 'about' && (
+              <>
+                {/* Main White Frontend Card: Banner + Description + Quick Facts + Organiser + Venue */}
+                <div className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 shadow-xs space-y-6">
+                  {/* Event Banner & Gallery Showcase */}
+                  <div className="space-y-3">
+                    {live.banner ? (
+                      <div className="relative rounded-2xl overflow-hidden border border-zinc-200 bg-zinc-950 aspect-[16/9] max-h-[420px] w-full">
+                        <img
+                          src={live.banner}
+                          alt={live.bannerAlt || live.title}
+                          className="h-full w-full object-cover"
+                        />
+                        {canEditInline && (
+                          <button
+                            type="button"
+                            onClick={() => setShowMediaInputs((v) => !v)}
+                            className="absolute top-3 right-3 inline-flex items-center gap-1.5 rounded-xl bg-black/75 hover:bg-black px-3 py-1.5 text-xs font-bold text-white backdrop-blur-xs cursor-pointer"
+                          >
+                            <ImageIcon className="h-3.5 w-3.5" />
+                            <span>{showMediaInputs ? 'Close Media Bar' : 'Change Banner / Gallery'}</span>
+                          </button>
+                        )}
+                      </div>
+                    ) : canEditInline ? (
+                      <div className="rounded-2xl border-2 border-dashed border-zinc-300 bg-zinc-50 p-8 text-center space-y-2">
+                        <ImageIcon className="h-8 w-8 text-zinc-400 mx-auto" />
+                        <p className="text-xs font-bold text-zinc-700">No Event Banner Set</p>
+                        <button
+                          type="button"
+                          onClick={() => setShowMediaInputs(true)}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 px-3.5 py-1.5 text-xs font-bold text-white cursor-pointer"
+                        >
+                          <Plus className="h-3.5 w-3.5" /> Add Banner URL
+                        </button>
+                      </div>
+                    ) : null}
+
+                    {/* Quick Inline Media Editor Strip (when editing) */}
+                    {canEditInline && (showMediaInputs || !live.banner) && (
+                      <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-4 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-extrabold uppercase tracking-wider text-amber-900">
+                            Banner &amp; Promo Media (Updates Live Above)
+                          </span>
+                          {live.banner && (
+                            <button
+                              type="button"
+                              onClick={() => setShowMediaInputs(false)}
+                              className="text-xs text-zinc-500 hover:text-zinc-900 cursor-pointer"
+                            >
+                              <X className="h-4 w-4" />
+                            </button>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
+                              Banner Image URL
+                            </label>
+                            <input
+                              type="url"
+                              value={form.banner}
+                              onChange={(e) => setForm((p) => ({ ...p, banner: e.target.value }))}
+                              placeholder="https://res.cloudinary.com/..."
+                              className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs text-zinc-900 outline-none focus:border-[#FF2E63]"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
+                              Banner Alt Text
+                            </label>
+                            <input
+                              type="text"
+                              value={form.bannerAlt}
+                              onChange={(e) => setForm((p) => ({ ...p, bannerAlt: e.target.value }))}
+                              placeholder="Descriptive alt text"
+                              className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs text-zinc-900 outline-none focus:border-[#FF2E63]"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
+                              Promo Video URL (YouTube / Vimeo)
+                            </label>
+                            <input
+                              type="url"
+                              value={form.promoVideoUrl}
+                              onChange={(e) => setForm((p) => ({ ...p, promoVideoUrl: e.target.value }))}
+                              placeholder="https://www.youtube.com/watch?v=..."
+                              className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs text-zinc-900 outline-none focus:border-[#FF2E63]"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
+                              Brochure PDF URL
+                            </label>
+                            <input
+                              type="url"
+                              value={form.brochurePdf}
+                              onChange={(e) => setForm((p) => ({ ...p, brochurePdf: e.target.value }))}
+                              placeholder="https://..."
+                              className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs text-zinc-900 outline-none focus:border-[#FF2E63]"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Gallery Strip */}
+                    {Array.isArray(live.gallery) && live.gallery.length > 0 && (
+                      <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                        {live.gallery.map((imgUrl, idx) => (
+                          <div
+                            key={`${imgUrl}-${idx}`}
+                            className="relative h-16 sm:h-20 rounded-xl overflow-hidden border border-zinc-200 bg-zinc-100 group"
+                          >
+                            <img src={imgUrl} alt={`Gallery ${idx + 1}`} className="h-full w-full object-cover" />
+                            {canEditInline && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setForm((p) => ({
+                                    ...p,
+                                    gallery: p.gallery.filter((_, i) => i !== idx)
+                                  }))
+                                }
+                                className="absolute top-1 right-1 h-5 w-5 rounded-full bg-rose-600 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                                title="Remove gallery image"
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Description & Excerpt (Inline WYSIWYG + Live Rendered Frontend View!) */}
+                  <div className="space-y-3">
+                    {canEditInline ? (
+                      <div className="space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-extrabold uppercase tracking-wider text-zinc-500 flex items-center gap-1.5">
+                            <FileText className="h-3.5 w-3.5 text-[#FF2E63]" /> Event Overview &amp; Description
+                          </span>
+                          <div className="inline-flex rounded-lg border border-zinc-200 bg-zinc-100 p-0.5 text-[11px] font-bold">
+                            {[
+                              { id: 'write', label: 'Edit Text' },
+                              { id: 'split', label: 'Edit + Live Preview' },
+                              { id: 'preview', label: 'Rendered Only' }
+                            ].map((m) => (
+                              <button
+                                key={m.id}
+                                type="button"
+                                onClick={() => setDescMode(m.id)}
+                                className={`px-2.5 py-1 rounded-md cursor-pointer transition-all ${
+                                  descMode === m.id ? 'bg-white text-zinc-900 shadow-2xs' : 'text-zinc-500'
+                                }`}
+                              >
+                                {m.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Short Excerpt Input */}
+                        <div>
+                          <label className="block text-[10px] font-bold uppercase text-zinc-400 mb-1">
+                            Short Summary / Excerpt
+                          </label>
+                          <textarea
+                            rows={2}
+                            value={form.excerpt}
+                            onChange={(e) => setForm((p) => ({ ...p, excerpt: e.target.value }))}
+                            placeholder="Brief 1-2 sentence overview of this exhibition..."
+                            className="w-full rounded-xl border border-zinc-200 bg-zinc-50 focus:bg-white focus:border-[#FF2E63] px-3 py-2 text-xs text-zinc-800 outline-none"
+                          />
+                        </div>
+
+                        <div className={`grid gap-4 ${descMode === 'split' ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'}`}>
+                          {(descMode === 'write' || descMode === 'split') && (
+                            <div>
+                              <label className="block text-[10px] font-bold uppercase text-zinc-400 mb-1">
+                                Full Description (HTML or Plain Text)
+                              </label>
+                              <textarea
+                                rows={10}
+                                value={form.description}
+                                onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}
+                                placeholder="Write full exhibition description..."
+                                className="w-full rounded-xl border border-zinc-200 bg-zinc-50 focus:bg-white focus:border-[#FF2E63] px-3.5 py-2.5 text-xs text-zinc-900 leading-relaxed outline-none font-mono"
+                              />
+                            </div>
+                          )}
+                          {(descMode === 'preview' || descMode === 'split') && (
+                            <div className="rounded-xl border border-zinc-200 bg-white p-4 overflow-y-auto max-h-[300px]">
+                              <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full mb-2">
+                                Live Frontend Preview
+                              </span>
+                              {live.description ? (
+                                /<[a-z][\s\S]*>/i.test(live.description) ? (
+                                  <div
+                                    className="prose prose-sm max-w-none text-zinc-700 leading-relaxed text-[13px]"
+                                    dangerouslySetInnerHTML={{ __html: live.description }}
+                                  />
+                                ) : (
+                                  <p className="text-[13px] text-zinc-700 leading-relaxed whitespace-pre-line">
+                                    {live.description}
+                                  </p>
+                                )
+                              ) : (
+                                <p className="text-xs italic text-zinc-400">No description entered yet.</p>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        {live.excerpt && (
+                          <p className="text-sm font-medium text-zinc-800 leading-relaxed bg-zinc-50 border border-zinc-100 rounded-xl p-3.5">
+                            {live.excerpt}
+                          </p>
+                        )}
+                        {live.description ? (
+                          /<[a-z][\s\S]*>/i.test(live.description) ? (
+                            <div
+                              className="prose prose-sm max-w-none text-zinc-700 leading-relaxed"
+                              dangerouslySetInnerHTML={{ __html: live.description }}
+                            />
+                          ) : (
+                            <p className="text-sm text-zinc-700 leading-relaxed whitespace-pre-line">
+                              {live.description}
+                            </p>
+                          )
+                        ) : (
+                          <p className="text-xs italic text-zinc-400">No description provided.</p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* QUICK EVENT FACTS & LOGISTICS (Exact 2x2 Frontend Box from Screenshot 3!) */}
+                  <div className="rounded-2xl border border-zinc-200 bg-zinc-50/60 p-4 sm:p-5 space-y-3.5">
+                    <div className="flex items-center gap-2">
+                      <span className="h-2 w-2 rounded-full bg-[#FFCC00]" />
+                      <h3 className="text-xs font-extrabold uppercase tracking-wider text-zinc-700">
+                        Quick Event Facts &amp; Logistics
+                      </h3>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="rounded-xl border border-zinc-200 bg-white p-3.5 flex items-start gap-3">
+                        <div className="h-8 w-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                          <Calendar className="h-4 w-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-[10px] font-extrabold uppercase tracking-wider text-zinc-400">Dates</p>
+                          <p className="text-xs font-bold text-zinc-900 mt-0.5 leading-snug">
+                            {formatLongDateRange(live.startDate, live.endDate, live.dateTBA)}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-zinc-200 bg-white p-3.5 flex items-start gap-3">
+                        <div className="h-8 w-8 rounded-lg bg-rose-50 text-[#FF2E63] flex items-center justify-center shrink-0">
+                          <Clock className="h-4 w-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-[10px] font-extrabold uppercase tracking-wider text-zinc-400">Hours</p>
+                          <p className="text-xs font-bold text-zinc-900 mt-0.5 leading-snug">
+                            {live.timings || '09:00 AM – 06:00 PM'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-zinc-200 bg-white p-3.5 flex items-start gap-3">
+                        <div className="h-8 w-8 rounded-lg bg-pink-50 text-[#FF2E63] flex items-center justify-center shrink-0">
+                          <MapPin className="h-4 w-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-[10px] font-extrabold uppercase tracking-wider text-zinc-400">Venue</p>
+                          <p className="text-xs font-bold text-zinc-900 mt-0.5 leading-snug">
+                            {[live.venue, live.address, live.city, live.country].filter(Boolean).join(', ') || 'Exhibition Center'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-zinc-200 bg-white p-3.5 flex items-start gap-3">
+                        <div className="h-8 w-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                          <Tag className="h-4 w-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-[10px] font-extrabold uppercase tracking-wider text-zinc-400">
+                            Category &amp; Entry
+                          </p>
+                          <p className="text-xs font-bold text-zinc-900 mt-0.5 leading-snug">
+                            {live.primaryCategory} • {passSummaryLabel}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* ORGANISER PROFILE CARD (Frontend Mirror + Admin Make Public / Hide Toggle!) */}
+                  {isCleanPreview && !live.showOrganizerDetails ? (
+                    <div className="rounded-xl border border-dashed border-amber-300 bg-amber-50/50 px-4 py-3 flex items-center justify-between gap-3 text-xs">
+                      <span className="inline-flex items-center gap-2 font-semibold text-amber-800">
+                        <Lock className="h-3.5 w-3.5" />
+                        Organiser Details card is hidden from public visitors (default).
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleToggleOrganizerVisibility}
+                        disabled={togglingOrgVisibility}
+                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-3 py-1 text-[11px] font-bold text-white cursor-pointer"
+                      >
+                        <Globe className="h-3 w-3" /> Make Public
+                      </button>
+                    </div>
+                  ) : (
+                    <div
+                      className={`p-4 sm:p-5 rounded-xl border space-y-3 shadow-2xs ${
+                        live.showOrganizerDetails
+                          ? 'border-zinc-200 bg-gradient-to-r from-zinc-50/80 via-white to-amber-50/20'
+                          : 'border-dashed border-amber-300 bg-amber-50/20'
+                      }`}
+                    >
+                      {/* Admin Privacy Banner on Card */}
+                      {!isCleanPreview && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-zinc-200/70">
+                          <span
+                            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-bold border ${
+                              live.showOrganizerDetails
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : 'bg-amber-50 text-amber-700 border-amber-200'
+                            }`}
+                          >
+                            {live.showOrganizerDetails ? (
+                              <>
+                                <Eye className="h-3 w-3" /> Organiser Details Public on User Page
+                              </>
+                            ) : (
+                              <>
+                                <Lock className="h-3 w-3" /> Hidden on User Page (Admin Only by Default)
+                              </>
+                            )}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={handleToggleOrganizerVisibility}
+                            disabled={togglingOrgVisibility}
+                            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-60 ${
+                              live.showOrganizerDetails
+                                ? 'border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-100'
+                                : 'bg-emerald-600 text-white hover:bg-emerald-700'
+                            }`}
+                          >
+                            {togglingOrgVisibility ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : live.showOrganizerDetails ? (
+                              <EyeOff className="h-3 w-3" />
+                            ) : (
+                              <Globe className="h-3 w-3" />
+                            )}
+                            <span>{live.showOrganizerDetails ? 'Hide from Public' : 'Make Public'}</span>
+                          </button>
+                        </div>
+                      )}
+
+                      {canEditInline ? (
+                        <div className="space-y-3">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                              <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
+                                Organiser / Company Name
+                              </label>
+                              <input
+                                type="text"
+                                value={form.orgName}
+                                onChange={(e) => setForm((p) => ({ ...p, orgName: e.target.value }))}
+                                className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-900 outline-none focus:border-[#FF2E63]"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
+                                Organiser Email
+                              </label>
+                              <input
+                                type="email"
+                                value={form.orgEmail}
+                                onChange={(e) => setForm((p) => ({ ...p, orgEmail: e.target.value }))}
+                                className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs text-zinc-900 outline-none focus:border-[#FF2E63]"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
+                                Organiser Phone
+                              </label>
+                              <input
+                                type="text"
+                                value={form.orgPhone}
+                                onChange={(e) => setForm((p) => ({ ...p, orgPhone: e.target.value }))}
+                                className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs text-zinc-900 outline-none focus:border-[#FF2E63]"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
+                                Official Website
+                              </label>
+                              <input
+                                type="url"
+                                value={form.orgWebsite}
+                                onChange={(e) => setForm((p) => ({ ...p, orgWebsite: e.target.value }))}
+                                className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs text-zinc-900 outline-none focus:border-[#FF2E63]"
+                              />
+                            </div>
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
+                              About Organiser
+                            </label>
+                            <textarea
+                              rows={2}
+                              value={form.orgDesc}
+                              onChange={(e) => setForm((p) => ({ ...p, orgDesc: e.target.value }))}
+                              className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs text-zinc-900 outline-none focus:border-[#FF2E63]"
+                            />
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div className="flex items-center gap-3">
+                              <div className="h-10 w-10 rounded-xl bg-zinc-900 text-white font-extrabold text-sm flex items-center justify-center shrink-0">
+                                {(live.orgDisplayName || 'O').charAt(0).toUpperCase()}
+                              </div>
+                              <div>
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="text-sm font-extrabold text-zinc-900">
+                                    {live.orgDisplayName}
+                                  </span>
+                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                    Verified Host
+                                  </span>
+                                </div>
+                                <p className="text-xs text-zinc-500">Official Exhibition Organiser</p>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="px-3.5 py-1.5 rounded-xl bg-zinc-100 text-zinc-900 text-xs font-bold inline-flex items-center gap-1.5 border border-zinc-200">
+                                <span>View All Events</span>
+                                <ArrowRight className="h-3 w-3 text-zinc-500" />
+                              </span>
+                              {live.orgDisplayWebsite && (
+                                <a
+                                  href={live.orgDisplayWebsite}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="px-3.5 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-bold inline-flex items-center gap-1.5"
+                                >
+                                  <span>Official Website</span>
+                                  <ExternalLink className="h-3 w-3 text-zinc-400" />
+                                </a>
+                              )}
+                            </div>
+                          </div>
+                          {live.orgDesc && (
+                            <p className="text-xs text-zinc-600 leading-relaxed pt-1">{live.orgDesc}</p>
+                          )}
+                          {(live.orgDisplayEmail || live.orgDisplayPhone) && (
+                            <div className="flex flex-wrap items-center gap-4 text-xs text-zinc-600 pt-2 border-t border-zinc-100">
+                              {live.orgDisplayEmail && (
+                                <span className="flex items-center gap-1.5">
+                                  <Mail className="h-3.5 w-3.5 text-zinc-400" />
+                                  <span>{live.orgDisplayEmail}</span>
+                                </span>
+                              )}
+                              {live.orgDisplayPhone && (
+                                <span className="flex items-center gap-1.5">
+                                  <Phone className="h-3.5 w-3.5 text-zinc-400" />
+                                  <span>{live.orgDisplayPhone}</span>
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )}
+
+                  {/* CONVENTION VENUE & EVENT LOCATION CARD (Exact Frontend Card!) */}
+                  <div className="p-5 rounded-2xl border border-zinc-200/90 bg-white space-y-4 shadow-2xs">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 pb-3.5">
+                      <div className="flex items-center gap-2.5">
+                        <div className="h-8 w-8 rounded-lg bg-rose-50 text-[#FF2E63] flex items-center justify-center shrink-0 border border-rose-100">
+                          <Building2 className="h-4 w-4" />
+                        </div>
+                        <div>
+                          <h3 className="text-sm font-extrabold text-zinc-900">
+                            Convention Venue &amp; Event Location
+                          </h3>
+                          <p className="text-[11px] text-zinc-500">Official host facility &amp; physical location</p>
+                        </div>
+                      </div>
+                      <a
+                        href={mapUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 px-3 py-1 text-[11px] font-bold text-[#FF2E63]"
+                      >
+                        <MapPin className="h-3 w-3" />
+                        <span>Open Maps</span>
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    </div>
+
+                    {canEditInline ? (
+                      <div className="space-y-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
+                              Venue Name
+                            </label>
+                            <input
+                              type="text"
+                              value={form.venue}
+                              onChange={(e) => setForm((p) => ({ ...p, venue: e.target.value }))}
+                              className="w-full rounded-lg border border-zinc-200 bg-zinc-50 focus:bg-white focus:border-[#FF2E63] px-3 py-1.5 text-xs font-semibold text-zinc-900 outline-none"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
+                              Full Street Address
+                            </label>
+                            <input
+                              type="text"
+                              value={form.address}
+                              onChange={(e) => setForm((p) => ({ ...p, address: e.target.value }))}
+                              className="w-full rounded-lg border border-zinc-200 bg-zinc-50 focus:bg-white focus:border-[#FF2E63] px-3 py-1.5 text-xs text-zinc-900 outline-none"
+                            />
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">City</label>
+                            <input
+                              type="text"
+                              value={form.city}
+                              onChange={(e) => setForm((p) => ({ ...p, city: e.target.value }))}
+                              className="w-full rounded-lg border border-zinc-200 bg-zinc-50 focus:bg-white px-2.5 py-1.5 text-xs text-zinc-900 outline-none"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">State</label>
+                            <input
+                              type="text"
+                              value={form.state}
+                              onChange={(e) => setForm((p) => ({ ...p, state: e.target.value }))}
+                              className="w-full rounded-lg border border-zinc-200 bg-zinc-50 focus:bg-white px-2.5 py-1.5 text-xs text-zinc-900 outline-none"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Country</label>
+                            <input
+                              type="text"
+                              value={form.country}
+                              onChange={(e) => setForm((p) => ({ ...p, country: e.target.value }))}
+                              className="w-full rounded-lg border border-zinc-200 bg-zinc-50 focus:bg-white px-2.5 py-1.5 text-xs text-zinc-900 outline-none"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Lat</label>
+                            <input
+                              type="number"
+                              step="any"
+                              value={form.lat}
+                              onChange={(e) => setForm((p) => ({ ...p, lat: e.target.value }))}
+                              placeholder="19.065"
+                              className="w-full rounded-lg border border-zinc-200 bg-zinc-50 focus:bg-white px-2.5 py-1.5 text-xs text-zinc-900 outline-none"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Lng</label>
+                            <input
+                              type="number"
+                              step="any"
+                              value={form.lng}
+                              onChange={(e) => setForm((p) => ({ ...p, lng: e.target.value }))}
+                              placeholder="72.868"
+                              className="w-full rounded-lg border border-zinc-200 bg-zinc-50 focus:bg-white px-2.5 py-1.5 text-xs text-zinc-900 outline-none"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h4 className="text-base font-black text-zinc-950">
+                            {live.venue || live.city || 'Exhibition Center'}
+                          </h4>
+                          <span className="text-xs font-bold text-indigo-600">View Venue Profile →</span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {live.city && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-zinc-100 border border-zinc-200 px-2.5 py-0.5 text-[11px] font-bold text-zinc-800">
+                              <MapPin className="h-3 w-3 text-[#FF2E63]" /> {live.city}
+                            </span>
+                          )}
+                          {live.state && (
+                            <span className="inline-flex items-center rounded-full bg-zinc-100 border border-zinc-200 px-2.5 py-0.5 text-[11px] font-semibold text-zinc-700">
+                              {live.state}
+                            </span>
+                          )}
+                          {live.country && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-zinc-100 border border-zinc-200 px-2.5 py-0.5 text-[11px] font-semibold text-zinc-700">
+                              <Globe className="h-3 w-3 text-blue-500" /> {live.country}
+                            </span>
+                          )}
+                        </div>
+                        <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-3.5">
+                          <p className="text-[11px] font-bold text-zinc-800 flex items-center gap-1.5">
+                            <MapPin className="h-3.5 w-3.5 text-[#FF2E63]" /> Official Physical Address
+                          </p>
+                          <p className="text-xs text-zinc-600 mt-1">
+                            {live.address || [live.venue, live.city, live.state, live.country].filter(Boolean).join(', ')}
+                          </p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Schedules / Agenda Card */}
+                {(live.schedules.length > 0 || canEditInline) && (
+                  <div className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 shadow-xs space-y-3.5">
+                    <h3 className="text-sm font-extrabold text-zinc-900 flex items-center gap-2">
+                      <Calendar className="h-4 w-4 text-[#FF2E63]" />
+                      Event Schedule &amp; Agenda ({live.schedules.length})
+                    </h3>
+                    {live.schedules.length > 0 ? (
+                      <div className="space-y-2">
+                        {live.schedules.map((sch, idx) => (
+                          <div
+                            key={idx}
+                            className="flex items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-zinc-50/60 px-3.5 py-2.5 text-xs"
+                          >
+                            <div>
+                              <span className="font-bold text-zinc-900">{sch.name || 'Session'}</span>
+                              {sch.date && <span className="ml-2 text-zinc-500">• {sch.date}</span>}
+                            </div>
+                            {canEditInline && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setForm((p) => ({
+                                    ...p,
+                                    schedules: p.schedules.filter((_, i) => i !== idx)
+                                  }))
+                                }
+                                className="text-rose-500 hover:text-rose-700 cursor-pointer"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-zinc-400">No schedule items added yet.</p>
+                    )}
+                    {canEditInline && (
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+                        <input
+                          type="text"
+                          value={newSchedule.name}
+                          onChange={(e) => setNewSchedule((p) => ({ ...p, name: e.target.value }))}
+                          placeholder="Session / Day title"
+                          className="rounded-lg border border-zinc-200 bg-zinc-50 focus:bg-white px-3 py-1.5 text-xs outline-none"
+                        />
+                        <input
+                          type="text"
+                          value={newSchedule.date}
+                          onChange={(e) => setNewSchedule((p) => ({ ...p, date: e.target.value }))}
+                          placeholder="Date / Time (e.g. Day 1, 10 AM)"
+                          className="rounded-lg border border-zinc-200 bg-zinc-50 focus:bg-white px-3 py-1.5 text-xs outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!newSchedule.name.trim()) return;
+                            setForm((p) => ({
+                              ...p,
+                              schedules: [...p.schedules, { name: newSchedule.name.trim(), date: newSchedule.date.trim() }]
+                            }));
+                            setNewSchedule({ name: '', date: '' });
+                          }}
+                          className="inline-flex items-center justify-center gap-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
+                        >
+                          <Plus className="h-3.5 w-3.5" /> Add Schedule
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Sponsors Card */}
+                {(live.sponsorsList.length > 0 || canEditInline) && (
+                  <div className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 shadow-xs space-y-3.5">
+                    <h3 className="text-sm font-extrabold text-zinc-900 flex items-center gap-2">
+                      <Award className="h-4 w-4 text-[#FF2E63]" />
+                      Sponsors &amp; Partners ({live.sponsorsList.length})
+                    </h3>
+                    {live.sponsorsList.length > 0 ? (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        {live.sponsorsList.map((sp, idx) => (
+                          <div
+                            key={idx}
+                            className="flex items-center justify-between gap-2.5 rounded-xl border border-zinc-200 bg-zinc-50/60 p-3 text-xs"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              {sp.logo ? (
+                                <img
+                                  src={sp.logo}
+                                  alt={sp.name}
+                                  className="h-9 w-9 rounded-lg object-contain bg-white border border-zinc-200 p-0.5 shrink-0"
+                                />
+                              ) : (
+                                <div className="h-9 w-9 rounded-lg bg-amber-50 text-amber-700 font-bold flex items-center justify-center shrink-0">
+                                  {(sp.name || 'S').charAt(0).toUpperCase()}
+                                </div>
+                              )}
+                              <div className="min-w-0">
+                                <p className="font-bold text-zinc-900 truncate">{sp.name}</p>
+                                <p className="text-[10px] text-zinc-500">{sp.tier || 'Sponsor'}</p>
+                              </div>
+                            </div>
+                            {canEditInline && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setForm((p) => ({
+                                    ...p,
+                                    sponsorsList: p.sponsorsList.filter((_, i) => i !== idx)
+                                  }))
+                                }
+                                className="text-rose-500 hover:text-rose-700 cursor-pointer"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-zinc-400">No sponsors added yet.</p>
+                    )}
+                    {canEditInline && (
+                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 pt-1">
+                        <input
+                          type="text"
+                          value={newSponsor.name}
+                          onChange={(e) => setNewSponsor((p) => ({ ...p, name: e.target.value }))}
+                          placeholder="Sponsor name"
+                          className="rounded-lg border border-zinc-200 bg-zinc-50 focus:bg-white px-2.5 py-1.5 text-xs outline-none"
+                        />
+                        <input
+                          type="text"
+                          value={newSponsor.tier}
+                          onChange={(e) => setNewSponsor((p) => ({ ...p, tier: e.target.value }))}
+                          placeholder="Tier"
+                          className="rounded-lg border border-zinc-200 bg-zinc-50 focus:bg-white px-2.5 py-1.5 text-xs outline-none"
+                        />
+                        <input
+                          type="url"
+                          value={newSponsor.logo}
+                          onChange={(e) => setNewSponsor((p) => ({ ...p, logo: e.target.value }))}
+                          placeholder="Logo URL (optional)"
+                          className="rounded-lg border border-zinc-200 bg-zinc-50 focus:bg-white px-2.5 py-1.5 text-xs outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!newSponsor.name.trim()) return;
+                            setForm((p) => ({
+                              ...p,
+                              sponsorsList: [
+                                ...p.sponsorsList,
+                                { ...newSponsor, name: newSponsor.name.trim(), tier: newSponsor.tier.trim() || 'Our Sponsors' }
+                              ]
+                            }));
+                            setNewSponsor({ name: '', tier: 'Our Sponsors', link: '', logo: '' });
+                          }}
+                          className="inline-flex items-center justify-center gap-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
+                        >
+                          <Plus className="h-3.5 w-3.5" /> Add Sponsor
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* FAQs Card */}
+                {(live.faqsList.length > 0 || canEditInline) && (
+                  <div className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 shadow-xs space-y-3.5">
+                    <h3 className="text-sm font-extrabold text-zinc-900 flex items-center gap-2">
+                      <HelpCircle className="h-4 w-4 text-[#FF2E63]" />
+                      Frequently Asked Questions ({live.faqsList.length})
+                    </h3>
+                    {live.faqsList.length > 0 ? (
+                      <div className="space-y-2.5">
+                        {live.faqsList.map((faq, idx) => (
+                          <div
+                            key={idx}
+                            className="rounded-xl border border-zinc-200 bg-zinc-50/60 p-3.5 text-xs flex items-start justify-between gap-3"
+                          >
+                            <div className="space-y-1">
+                              <p className="font-bold text-zinc-900">Q: {faq.question}</p>
+                              <p className="text-zinc-600 leading-relaxed">{faq.answer}</p>
+                            </div>
+                            {canEditInline && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setForm((p) => ({
+                                    ...p,
+                                    faqsList: p.faqsList.filter((_, i) => i !== idx)
+                                  }))
+                                }
+                                className="text-rose-500 hover:text-rose-700 shrink-0 cursor-pointer"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-zinc-400">No FAQs added yet.</p>
+                    )}
+                    {canEditInline && (
+                      <div className="space-y-2 pt-1">
+                        <input
+                          type="text"
+                          value={newFaq.question}
+                          onChange={(e) => setNewFaq((p) => ({ ...p, question: e.target.value }))}
+                          placeholder="FAQ Question"
+                          className="w-full rounded-lg border border-zinc-200 bg-zinc-50 focus:bg-white px-3 py-1.5 text-xs outline-none"
+                        />
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            value={newFaq.answer}
+                            onChange={(e) => setNewFaq((p) => ({ ...p, answer: e.target.value }))}
+                            placeholder="FAQ Answer"
+                            className="flex-1 rounded-lg border border-zinc-200 bg-zinc-50 focus:bg-white px-3 py-1.5 text-xs outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!newFaq.question.trim() || !newFaq.answer.trim()) return;
+                              setForm((p) => ({
+                                ...p,
+                                faqsList: [
+                                  ...p.faqsList,
+                                  { question: newFaq.question.trim(), answer: newFaq.answer.trim() }
+                                ]
+                              }));
+                              setNewFaq({ question: '', answer: '' });
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 px-3.5 py-1.5 text-xs font-bold text-white cursor-pointer"
+                          >
+                            <Plus className="h-3.5 w-3.5" /> Add FAQ
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
             )}
 
-            {editTab === 'ticketing' && (
-              <div className="space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                      Ticketing Mode
-                    </label>
-                    <select
-                      value={form.ticketingMode}
-                      onChange={(e) =>
-                        setForm((p) => ({
-                          ...p,
-                          ticketingMode: e.target.value,
-                          isFreeEvent: e.target.value === 'free'
-                        }))
-                      }
-                      className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground"
-                    >
-                      <option value="free">Free Visitor Pass</option>
-                      <option value="paid">Paid Ticket Only</option>
-                      <option value="free_then_paid">Free Early-Bird Then Paid</option>
-                    </select>
+            {/* =========================================================== */}
+            {/* TAB: VIRTUAL HUB & LIVE STREAM                              */}
+            {/* =========================================================== */}
+            {activeTab === 'virtual' && (
+              <div className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 shadow-xs space-y-5">
+                <div className="flex items-center justify-between gap-2 border-b border-zinc-100 pb-3">
+                  <div className="flex items-center gap-2">
+                    <Radio className="h-4 w-4 text-[#FF2E63]" />
+                    <h3 className="text-sm font-extrabold text-zinc-900">Virtual Hub &amp; Live Stream Settings</h3>
                   </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                      Currency
-                    </label>
-                    <select
-                      value={form.currency}
-                      onChange={(e) => setForm((p) => ({ ...p, currency: e.target.value }))}
-                      className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground"
-                    >
-                      {POPULAR_CURRENCIES.map((c) => (
-                        <option key={c.code} value={c.code}>
-                          {c.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                      Paid Ticket Price
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={form.paidTicketPrice}
-                      onChange={(e) => setForm((p) => ({ ...p, paidTicketPrice: e.target.value }))}
-                      className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs text-foreground"
-                    />
-                  </div>
+                  <span className="rounded-full bg-zinc-100 border border-zinc-200 px-2.5 py-0.5 text-[11px] font-bold text-zinc-700 capitalize">
+                    Format: {live.eventType || 'physical'}
+                  </span>
                 </div>
 
-                {form.ticketingMode === 'free_then_paid' && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                        Free Pass Quota
+                {canEditInline ? (
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap gap-4">
+                      <label className="inline-flex items-center gap-2 text-xs font-bold text-zinc-800 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={form.livestream.enabled}
+                          onChange={(e) =>
+                            setForm((p) => ({ ...p, livestream: { ...p.livestream, enabled: e.target.checked } }))
+                          }
+                        />
+                        Enable Livestream
                       </label>
-                      <input
-                        type="number"
-                        min={0}
-                        value={form.freePassQuota}
-                        onChange={(e) => setForm((p) => ({ ...p, freePassQuota: e.target.value }))}
-                        className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs text-foreground"
-                      />
+                      <label className="inline-flex items-center gap-2 text-xs font-bold text-zinc-800 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={form.virtualSettings.enableVirtualBooths}
+                          onChange={(e) =>
+                            setForm((p) => ({
+                              ...p,
+                              virtualSettings: { ...p.virtualSettings, enableVirtualBooths: e.target.checked }
+                            }))
+                          }
+                        />
+                        Enable Virtual Booths
+                      </label>
+                      <label className="inline-flex items-center gap-2 text-xs font-bold text-zinc-800 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={form.virtualSettings.enableLiveChat}
+                          onChange={(e) =>
+                            setForm((p) => ({
+                              ...p,
+                              virtualSettings: { ...p.virtualSettings, enableLiveChat: e.target.checked }
+                            }))
+                          }
+                        />
+                        Enable Live Chat
+                      </label>
+                      <label className="inline-flex items-center gap-2 text-xs font-bold text-zinc-800 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={form.virtualSettings.allowVirtualRegistration}
+                          onChange={(e) =>
+                            setForm((p) => ({
+                              ...p,
+                              virtualSettings: { ...p.virtualSettings, allowVirtualRegistration: e.target.checked }
+                            }))
+                          }
+                        />
+                        Allow Virtual Registration
+                      </label>
                     </div>
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                        Free Pass Valid Until
-                      </label>
-                      <input
-                        type="date"
-                        value={form.freePassUntil}
-                        onChange={(e) => setForm((p) => ({ ...p, freePassUntil: e.target.value }))}
-                        className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs text-foreground"
-                      />
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Provider</label>
+                        <select
+                          value={form.livestream.provider}
+                          onChange={(e) =>
+                            setForm((p) => ({ ...p, livestream: { ...p.livestream, provider: e.target.value } }))
+                          }
+                          className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-semibold outline-none"
+                        >
+                          <option value="youtube">YouTube Live</option>
+                          <option value="vimeo">Vimeo</option>
+                          <option value="zoom">Zoom</option>
+                          <option value="custom">Custom Embed</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Stream Status</label>
+                        <select
+                          value={form.livestream.status}
+                          onChange={(e) =>
+                            setForm((p) => ({ ...p, livestream: { ...p.livestream, status: e.target.value } }))
+                          }
+                          className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-semibold outline-none"
+                        >
+                          <option value="upcoming">Upcoming</option>
+                          <option value="live">Live Now</option>
+                          <option value="ended">Ended</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Stream URL</label>
+                        <input
+                          type="url"
+                          value={form.livestream.streamUrl}
+                          onChange={(e) =>
+                            setForm((p) => ({ ...p, livestream: { ...p.livestream, streamUrl: e.target.value } }))
+                          }
+                          placeholder="https://youtube.com/..."
+                          className="w-full rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs outline-none"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5">
+                      <span className="text-[10px] font-bold uppercase text-zinc-400">Livestream</span>
+                      <p className="font-bold text-zinc-900 mt-0.5">
+                        {live.livestream?.enabled
+                          ? `Enabled (${live.livestream.provider || 'youtube'} • ${live.livestream.status || 'upcoming'})`
+                          : 'Disabled'}
+                      </p>
+                      {live.livestream?.streamUrl && (
+                        <a
+                          href={live.livestream.streamUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-[#FF2E63] font-semibold hover:underline break-all mt-1 inline-block"
+                        >
+                          {live.livestream.streamUrl}
+                        </a>
+                      )}
+                    </div>
+                    <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5">
+                      <span className="text-[10px] font-bold uppercase text-zinc-400">Virtual Features</span>
+                      <p className="font-semibold text-zinc-800 mt-0.5">
+                        Booths: {live.virtualSettings?.enableVirtualBooths ? 'On' : 'Off'} • Live Chat:{' '}
+                        {live.virtualSettings?.enableLiveChat ? 'On' : 'Off'}
+                      </p>
                     </div>
                   </div>
                 )}
               </div>
             )}
 
-            {editTab === 'media' && (
-              <div className="space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                      Banner Image URL
-                    </label>
-                    <input
-                      type="url"
-                      value={form.banner}
-                      onChange={(e) => setForm((p) => ({ ...p, banner: e.target.value }))}
-                      className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs text-foreground"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                      Banner Alt Text
-                    </label>
-                    <input
-                      type="text"
-                      value={form.bannerAlt}
-                      onChange={(e) => setForm((p) => ({ ...p, bannerAlt: e.target.value }))}
-                      className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs text-foreground"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                      Brochure PDF URL
-                    </label>
-                    <input
-                      type="url"
-                      value={form.brochurePdf}
-                      onChange={(e) => setForm((p) => ({ ...p, brochurePdf: e.target.value }))}
-                      className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs text-foreground"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                      Promo Video URL
-                    </label>
-                    <input
-                      type="url"
-                      value={form.promoVideoUrl}
-                      onChange={(e) => setForm((p) => ({ ...p, promoVideoUrl: e.target.value }))}
-                      className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs text-foreground"
-                    />
-                  </div>
+            {/* =========================================================== */}
+            {/* TAB: TICKETING & DEALS                                      */}
+            {/* =========================================================== */}
+            {activeTab === 'deals' && (
+              <div className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 shadow-xs space-y-5">
+                <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
+                  <h3 className="text-sm font-extrabold text-zinc-900 flex items-center gap-2">
+                    <Ticket className="h-4 w-4 text-[#FF2E63]" /> Visitor Pass &amp; Ticketing Setup
+                  </h3>
+                  <span className="rounded-full bg-[#FFCC00]/30 border border-amber-300 px-3 py-0.5 text-xs font-extrabold text-zinc-900">
+                    {passSummaryLabel}
+                  </span>
                 </div>
 
-                {/* Gallery Editor */}
-                <div className="rounded-2xl border border-border p-4 space-y-3">
-                  <p className="text-xs font-bold text-foreground">Gallery Images ({form.gallery.length})</p>
-                  <div className="flex gap-2">
-                    <input
-                      type="url"
-                      value={newGalleryUrl}
-                      onChange={(e) => setNewGalleryUrl(e.target.value)}
-                      placeholder="https://... image URL"
-                      className="flex-1 rounded-xl border border-border bg-background px-3 py-2 text-xs text-foreground"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!newGalleryUrl.trim()) return;
-                        setForm((p) => ({ ...p, gallery: [...p.gallery, newGalleryUrl.trim()] }));
-                        setNewGalleryUrl('');
-                      }}
-                      className="rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground cursor-pointer"
-                    >
-                      Add Image
-                    </button>
-                  </div>
-                  {form.gallery.length > 0 && (
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                      {form.gallery.map((url, idx) => (
-                        <div key={idx} className="relative rounded-xl overflow-hidden border border-border h-24">
-                          <img src={url} alt={`Gallery ${idx + 1}`} className="h-full w-full object-cover" />
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setForm((p) => ({
-                                ...p,
-                                gallery: p.gallery.filter((_, i) => i !== idx)
-                              }))
-                            }
-                            className="absolute top-1 right-1 rounded-full bg-black/75 p-1 text-white hover:bg-rose-600"
-                          >
-                            <X className="h-3 w-3" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* Social Links */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {['facebook', 'linkedin', 'instagram', 'twitter', 'youtube'].map((platform) => (
-                    <div key={platform}>
-                      <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                        {platform} URL
-                      </label>
-                      <input
-                        type="url"
-                        value={form.socials[platform]}
+                {canEditInline ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Ticketing Mode</label>
+                      <select
+                        value={form.ticketingMode}
                         onChange={(e) =>
                           setForm((p) => ({
                             ...p,
-                            socials: { ...p.socials, [platform]: e.target.value }
+                            ticketingMode: e.target.value,
+                            isFreeEvent: e.target.value === 'free'
                           }))
                         }
-                        className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs text-foreground"
+                        className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-bold outline-none"
+                      >
+                        <option value="free">Free Visitor Pass</option>
+                        <option value="paid">Paid Ticket</option>
+                        <option value="free_then_paid">Free Early Access → Paid</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Currency</label>
+                      <select
+                        value={form.currency}
+                        onChange={(e) => setForm((p) => ({ ...p, currency: e.target.value }))}
+                        className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-bold outline-none"
+                      >
+                        {POPULAR_CURRENCIES.map((c) => (
+                          <option key={c.code} value={c.code}>
+                            {c.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Ticket Price</label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={form.paidTicketPrice}
+                        onChange={(e) => setForm((p) => ({ ...p, paidTicketPrice: e.target.value }))}
+                        className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-bold outline-none"
                       />
                     </div>
-                  ))}
-                </div>
+                    {form.ticketingMode === 'free_then_paid' && (
+                      <>
+                        <div>
+                          <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
+                            Free Early Pass Quota
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            value={form.freePassQuota}
+                            onChange={(e) => setForm((p) => ({ ...p, freePassQuota: e.target.value }))}
+                            className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
+                            Free Cutoff Date
+                          </label>
+                          <input
+                            type="date"
+                            value={form.freePassUntil}
+                            onChange={(e) => setForm((p) => ({ ...p, freePassUntil: e.target.value }))}
+                            className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs outline-none"
+                          />
+                        </div>
+                      </>
+                    )}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                    <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5">
+                      <span className="text-[10px] font-bold uppercase text-zinc-400">Mode</span>
+                      <p className="font-extrabold text-zinc-900 uppercase mt-0.5">
+                        {String(live.ticketingMode || 'free').replace(/_/g, ' ')}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5">
+                      <span className="text-[10px] font-bold uppercase text-zinc-400">Price</span>
+                      <p className="font-extrabold text-zinc-900 mt-0.5">
+                        {live.ticketingMode === 'free' ? 'Free' : `${currSymbol}${live.paidTicketPrice || 0}`}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5">
+                      <span className="text-[10px] font-bold uppercase text-zinc-400">Free Pass Quota</span>
+                      <p className="font-extrabold text-zinc-900 mt-0.5">
+                        {live.freePassQuota > 0 ? `${event.freePassClaimedCount || 0} / ${live.freePassQuota}` : 'Unlimited'}
+                      </p>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
-            {editTab === 'extras' && (
-              <div className="space-y-6">
-                {/* Schedules */}
-                <div className="rounded-2xl border border-border p-4 space-y-3">
-                  <p className="text-xs font-bold text-foreground">Event Schedules ({form.schedules.length})</p>
-                  {form.schedules.map((sch, idx) => (
-                    <div key={idx} className="flex items-center justify-between gap-2 rounded-xl bg-muted/30 px-3 py-2 text-xs">
-                      <span>
-                        <strong>{sch.name}</strong> {sch.date ? `• ${sch.date}` : ''}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setForm((p) => ({
-                            ...p,
-                            schedules: p.schedules.filter((_, i) => i !== idx)
-                          }))
-                        }
-                        className="text-rose-500 hover:opacity-75"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+            {/* =========================================================== */}
+            {/* TAB: MEDIA & SOCIALS                                        */}
+            {/* =========================================================== */}
+            {activeTab === 'media' && (
+              <div className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 shadow-xs space-y-5">
+                <h3 className="text-sm font-extrabold text-zinc-900 flex items-center gap-2 border-b border-zinc-100 pb-3">
+                  <ImageIcon className="h-4 w-4 text-[#FF2E63]" /> Media Gallery, Brochure &amp; Social Profiles
+                </h3>
+
+                {canEditInline ? (
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Banner URL</label>
+                        <input
+                          type="url"
+                          value={form.banner}
+                          onChange={(e) => setForm((p) => ({ ...p, banner: e.target.value }))}
+                          className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Banner Alt</label>
+                        <input
+                          type="text"
+                          value={form.bannerAlt}
+                          onChange={(e) => setForm((p) => ({ ...p, bannerAlt: e.target.value }))}
+                          className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Promo Video URL</label>
+                        <input
+                          type="url"
+                          value={form.promoVideoUrl}
+                          onChange={(e) => setForm((p) => ({ ...p, promoVideoUrl: e.target.value }))}
+                          className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Brochure PDF URL</label>
+                        <input
+                          type="url"
+                          value={form.brochurePdf}
+                          onChange={(e) => setForm((p) => ({ ...p, brochurePdf: e.target.value }))}
+                          className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs outline-none"
+                        />
+                      </div>
                     </div>
-                  ))}
-                  <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2">
-                    <input
-                      type="text"
-                      placeholder="Session / Day title"
-                      value={newSchedule.name}
-                      onChange={(e) => setNewSchedule((p) => ({ ...p, name: e.target.value }))}
-                      className="rounded-xl border border-border bg-background px-3 py-2 text-xs"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Date / Time"
-                      value={newSchedule.date}
-                      onChange={(e) => setNewSchedule((p) => ({ ...p, date: e.target.value }))}
-                      className="rounded-xl border border-border bg-background px-3 py-2 text-xs"
-                    />
+
+                    {/* Gallery Manager */}
+                    <div className="space-y-2">
+                      <label className="block text-[10px] font-bold uppercase text-zinc-500">
+                        Gallery Images ({form.gallery.length})
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          type="url"
+                          value={newGalleryUrl}
+                          onChange={(e) => setNewGalleryUrl(e.target.value)}
+                          placeholder="Paste gallery image URL and click Add..."
+                          className="flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!newGalleryUrl.trim()) return;
+                            setForm((p) => ({ ...p, gallery: [...p.gallery, newGalleryUrl.trim()] }));
+                            setNewGalleryUrl('');
+                          }}
+                          className="inline-flex items-center gap-1 rounded-xl bg-zinc-900 px-4 py-2 text-xs font-bold text-white cursor-pointer"
+                        >
+                          <Plus className="h-3.5 w-3.5" /> Add
+                        </button>
+                      </div>
+                      {form.gallery.length > 0 && (
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+                          {form.gallery.map((u, idx) => (
+                            <div key={idx} className="relative h-20 rounded-xl overflow-hidden border border-zinc-200">
+                              <img src={u} alt={`Gallery ${idx + 1}`} className="h-full w-full object-cover" />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setForm((p) => ({ ...p, gallery: p.gallery.filter((_, i) => i !== idx) }))
+                                }
+                                className="absolute top-1 right-1 h-5 w-5 rounded-full bg-rose-600 text-white flex items-center justify-center cursor-pointer"
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Social Links */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-zinc-100">
+                      {socialsEntries.map((s) => (
+                        <div key={s.key}>
+                          <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">{s.label}</label>
+                          <input
+                            type="url"
+                            value={form.socials[s.key] || ''}
+                            onChange={(e) =>
+                              setForm((p) => ({ ...p, socials: { ...p.socials, [s.key]: e.target.value } }))
+                            }
+                            placeholder={`https://${s.key}.com/...`}
+                            className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs outline-none"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-4 text-xs">
+                    {live.promoVideoUrl && (
+                      <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5 flex items-center justify-between gap-2">
+                        <span className="font-bold text-zinc-800 flex items-center gap-1.5">
+                          <Video className="h-4 w-4 text-[#FF2E63]" /> Promo Video
+                        </span>
+                        <a
+                          href={live.promoVideoUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-indigo-600 font-bold hover:underline inline-flex items-center gap-1"
+                        >
+                          Open Video <ExternalLink className="h-3 w-3" />
+                        </a>
+                      </div>
+                    )}
+                    {live.brochurePdf && (
+                      <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5 flex items-center justify-between gap-2">
+                        <span className="font-bold text-zinc-800 flex items-center gap-1.5">
+                          <FileText className="h-4 w-4 text-[#FF2E63]" /> Event Brochure PDF
+                        </span>
+                        <a
+                          href={live.brochurePdf}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-indigo-600 font-bold hover:underline inline-flex items-center gap-1"
+                        >
+                          Open PDF <ExternalLink className="h-3 w-3" />
+                        </a>
+                      </div>
+                    )}
+                    {filledSocials.length > 0 ? (
+                      <div className="flex flex-wrap gap-2">
+                        {filledSocials.map((s) => (
+                          <a
+                            key={s.key}
+                            href={s.value}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 px-3 py-1.5 font-bold text-zinc-800"
+                          >
+                            <Share2 className="h-3 w-3 text-[#FF2E63]" /> {s.label}
+                          </a>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-zinc-400">No social media links configured.</p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* =========================================================== */}
+            {/* TAB: SEO & TAXONOMY                                         */}
+            {/* =========================================================== */}
+            {activeTab === 'seo' && (
+              <div className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 shadow-xs space-y-5">
+                <h3 className="text-sm font-extrabold text-zinc-900 flex items-center gap-2 border-b border-zinc-100 pb-3">
+                  <Search className="h-4 w-4 text-[#FF2E63]" /> Search Engine Preview, Categories &amp; Tags
+                </h3>
+
+                {/* Live Google SERP Preview */}
+                <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-4 space-y-1">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                    Google Search Preview
+                  </p>
+                  <p className="text-xs text-emerald-700 font-medium truncate">
+                    https://visitexpo.in/event/{live.slug}/
+                  </p>
+                  <p className="text-base font-bold text-blue-700 leading-snug">
+                    {live.seo?.metaTitle || `${live.title} | VisitExpo`}
+                  </p>
+                  <p className="text-xs text-zinc-600 line-clamp-2">
+                    {live.seo?.metaDescription ||
+                      live.excerpt ||
+                      `Discover ${live.title} at ${live.venue || live.city}. Register for visitor passes and exhibitor booths on VisitExpo.`}
+                  </p>
+                </div>
+
+                {canEditInline ? (
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
+                          All Categories (comma-separated)
+                        </label>
+                        <input
+                          type="text"
+                          value={form.categoriesText}
+                          onChange={(e) => setForm((p) => ({ ...p, categoriesText: e.target.value }))}
+                          className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
+                          Industry Sector
+                        </label>
+                        <input
+                          type="text"
+                          value={form.industry}
+                          onChange={(e) => setForm((p) => ({ ...p, industry: e.target.value }))}
+                          className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
+                          Tags (comma-separated)
+                        </label>
+                        <input
+                          type="text"
+                          value={form.tagsText}
+                          onChange={(e) => setForm((p) => ({ ...p, tagsText: e.target.value }))}
+                          className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Meta Title</label>
+                        <input
+                          type="text"
+                          value={form.seo.metaTitle}
+                          onChange={(e) => setForm((p) => ({ ...p, seo: { ...p.seo, metaTitle: e.target.value } }))}
+                          className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Focus Keyword</label>
+                        <input
+                          type="text"
+                          value={form.seo.focusKeyword}
+                          onChange={(e) => setForm((p) => ({ ...p, seo: { ...p.seo, focusKeyword: e.target.value } }))}
+                          className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs outline-none"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Meta Description</label>
+                      <textarea
+                        rows={2}
+                        value={form.seo.metaDescription}
+                        onChange={(e) =>
+                          setForm((p) => ({ ...p, seo: { ...p.seo, metaDescription: e.target.value } }))
+                        }
+                        className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs outline-none"
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-3 text-xs">
+                    <div className="flex flex-wrap gap-1.5">
+                      {live.categoriesArr.map((cat, idx) => (
+                        <span
+                          key={idx}
+                          className="rounded-full bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700"
+                        >
+                          {cat}
+                        </span>
+                      ))}
+                      {live.tagsArr.map((t, idx) => (
+                        <span
+                          key={idx}
+                          className="rounded-full bg-zinc-100 border border-zinc-200 px-2.5 py-0.5 text-[11px] font-semibold text-zinc-700"
+                        >
+                          #{t}
+                        </span>
+                      ))}
+                    </div>
+                    {live.seo?.focusKeyword && (
+                      <p className="text-zinc-600">
+                        <strong className="text-zinc-900">Focus Keyword:</strong> {live.seo.focusKeyword}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* =============================================================== */}
+          {/* RIGHT 4 COLUMNS (Frontend Pass Card + Admin Organiser & Sync)   */}
+          {/* =============================================================== */}
+          <div className="lg:col-span-4 space-y-5">
+            {/* Frontend Event Registration & Visitor Pass Card (Exact mirror of Screenshot 3!) */}
+            <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs space-y-4">
+              <div className="space-y-1">
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#FF2E63]">
+                  Visitor Pass &amp; Registration
+                </p>
+                <h3 className="text-base font-black text-zinc-950">{passSummaryLabel}</h3>
+                <p className="text-xs text-zinc-500">
+                  {formatDateRangeFrontend(live.startDate, live.endDate, live.dateTBA)} • {live.city || 'India'}
+                </p>
+              </div>
+
+              {canEditInline && (
+                <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3 space-y-2.5">
+                  <div className="flex items-center justify-between text-[10px] font-bold uppercase text-zinc-500">
+                    <span>Quick Ticketing Edit</span>
                     <button
                       type="button"
-                      onClick={() => {
-                        if (!newSchedule.name.trim()) return;
-                        setForm((p) => ({ ...p, schedules: [...p.schedules, { ...newSchedule }] }));
-                        setNewSchedule({ name: '', date: '' });
-                      }}
-                      className="inline-flex items-center gap-1 rounded-xl bg-primary px-3 py-2 text-xs font-bold text-primary-foreground cursor-pointer"
+                      onClick={() => setActiveTab('deals')}
+                      className="text-[#FF2E63] hover:underline cursor-pointer"
                     >
-                      <Plus className="h-3.5 w-3.5" /> Add
+                      All Options →
                     </button>
                   </div>
-                </div>
-
-                {/* Sponsors */}
-                <div className="rounded-2xl border border-border p-4 space-y-3">
-                  <p className="text-xs font-bold text-foreground">Sponsors ({form.sponsorsList.length})</p>
-                  {form.sponsorsList.map((sp, idx) => (
-                    <div key={idx} className="flex items-center justify-between gap-2 rounded-xl bg-muted/30 px-3 py-2 text-xs">
-                      <span>
-                        <strong>{sp.name}</strong> {sp.tier ? `(${sp.tier})` : ''}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setForm((p) => ({
-                            ...p,
-                            sponsorsList: p.sponsorsList.filter((_, i) => i !== idx)
-                          }))
-                        }
-                        className="text-rose-500 hover:opacity-75"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  ))}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <input
-                      type="text"
-                      placeholder="Sponsor name"
-                      value={newSponsor.name}
-                      onChange={(e) => setNewSponsor((p) => ({ ...p, name: e.target.value }))}
-                      className="rounded-xl border border-border bg-background px-3 py-2 text-xs"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Tier (e.g. Title Sponsor)"
-                      value={newSponsor.tier}
-                      onChange={(e) => setNewSponsor((p) => ({ ...p, tier: e.target.value }))}
-                      className="rounded-xl border border-border bg-background px-3 py-2 text-xs"
-                    />
-                    <input
-                      type="url"
-                      placeholder="Website URL (optional)"
-                      value={newSponsor.link}
-                      onChange={(e) => setNewSponsor((p) => ({ ...p, link: e.target.value }))}
-                      className="rounded-xl border border-border bg-background px-3 py-2 text-xs"
-                    />
-                    <div className="flex gap-2">
-                      <input
-                        type="url"
-                        placeholder="Logo URL (optional)"
-                        value={newSponsor.logo}
-                        onChange={(e) => setNewSponsor((p) => ({ ...p, logo: e.target.value }))}
-                        className="flex-1 rounded-xl border border-border bg-background px-3 py-2 text-xs"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!newSponsor.name.trim()) return;
-                          setForm((p) => ({ ...p, sponsorsList: [...p.sponsorsList, { ...newSponsor }] }));
-                          setNewSponsor({ name: '', tier: 'Our Sponsors', link: '', logo: '' });
-                        }}
-                        className="inline-flex items-center gap-1 rounded-xl bg-primary px-3 py-2 text-xs font-bold text-primary-foreground cursor-pointer"
-                      >
-                        <Plus className="h-3.5 w-3.5" /> Add
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {/* FAQs */}
-                <div className="rounded-2xl border border-border p-4 space-y-3">
-                  <p className="text-xs font-bold text-foreground">FAQs ({form.faqsList.length})</p>
-                  {form.faqsList.map((fq, idx) => (
-                    <div key={idx} className="flex items-start justify-between gap-2 rounded-xl bg-muted/30 px-3 py-2 text-xs">
-                      <div>
-                        <p className="font-bold text-foreground">{fq.question}</p>
-                        <p className="text-muted-foreground">{fq.answer}</p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setForm((p) => ({
-                            ...p,
-                            faqsList: p.faqsList.filter((_, i) => i !== idx)
-                          }))
-                        }
-                        className="text-rose-500 hover:opacity-75 shrink-0"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  ))}
-                  <div className="space-y-2">
-                    <input
-                      type="text"
-                      placeholder="FAQ Question"
-                      value={newFaq.question}
-                      onChange={(e) => setNewFaq((p) => ({ ...p, question: e.target.value }))}
-                      className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs"
-                    />
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        placeholder="FAQ Answer"
-                        value={newFaq.answer}
-                        onChange={(e) => setNewFaq((p) => ({ ...p, answer: e.target.value }))}
-                        className="flex-1 rounded-xl border border-border bg-background px-3 py-2 text-xs"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!newFaq.question.trim() || !newFaq.answer.trim()) return;
-                          setForm((p) => ({ ...p, faqsList: [...p.faqsList, { ...newFaq }] }));
-                          setNewFaq({ question: '', answer: '' });
-                        }}
-                        className="inline-flex items-center gap-1 rounded-xl bg-primary px-3 py-2 text-xs font-bold text-primary-foreground cursor-pointer"
-                      >
-                        <Plus className="h-3.5 w-3.5" /> Add
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {editTab === 'seo' && (
-              <div className="space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                      SEO Meta Title
-                    </label>
-                    <input
-                      type="text"
-                      value={form.seo.metaTitle}
-                      onChange={(e) =>
-                        setForm((p) => ({ ...p, seo: { ...p.seo, metaTitle: e.target.value } }))
-                      }
-                      className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                      Focus Keyword
-                    </label>
-                    <input
-                      type="text"
-                      value={form.seo.focusKeyword}
-                      onChange={(e) =>
-                        setForm((p) => ({ ...p, seo: { ...p.seo, focusKeyword: e.target.value } }))
-                      }
-                      className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                    SEO Meta Description
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={form.seo.metaDescription}
+                  <select
+                    value={form.ticketingMode}
                     onChange={(e) =>
-                      setForm((p) => ({ ...p, seo: { ...p.seo, metaDescription: e.target.value } }))
+                      setForm((p) => ({
+                        ...p,
+                        ticketingMode: e.target.value,
+                        isFreeEvent: e.target.value === 'free'
+                      }))
                     }
-                    className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs"
-                  />
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                      SEO Keywords (comma-separated)
-                    </label>
-                    <input
-                      type="text"
-                      value={form.seo.keywordsText}
-                      onChange={(e) =>
-                        setForm((p) => ({ ...p, seo: { ...p.seo, keywordsText: e.target.value } }))
-                      }
-                      className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
-                      Canonical URL
-                    </label>
-                    <input
-                      type="url"
-                      value={form.seo.canonicalUrl}
-                      onChange={(e) =>
-                        setForm((p) => ({ ...p, seo: { ...p.seo, canonicalUrl: e.target.value } }))
-                      }
-                      className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs"
-                    />
-                  </div>
-                </div>
-
-                {/* Livestream / Virtual Settings */}
-                <div className="rounded-2xl border border-border p-4 space-y-3">
-                  <label className="inline-flex items-center gap-2 text-xs font-bold text-foreground">
-                    <input
-                      type="checkbox"
-                      checked={form.livestream.enabled}
-                      onChange={(e) =>
-                        setForm((p) => ({
-                          ...p,
-                          livestream: { ...p.livestream, enabled: e.target.checked }
-                        }))
-                      }
-                    />
-                    Enable Livestream / Virtual Broadcast
-                  </label>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <input
-                      type="url"
-                      placeholder="Livestream URL"
-                      value={form.livestream.streamUrl}
-                      onChange={(e) =>
-                        setForm((p) => ({
-                          ...p,
-                          livestream: { ...p.livestream, streamUrl: e.target.value }
-                        }))
-                      }
-                      className="rounded-xl border border-border bg-background px-3 py-2 text-xs"
-                    />
-                    <input
-                      type="url"
-                      placeholder="Recorded Sessions URL"
-                      value={form.virtualSettings.recordedSessionsUrl}
-                      onChange={(e) =>
-                        setForm((p) => ({
-                          ...p,
-                          virtualSettings: {
-                            ...p.virtualSettings,
-                            recordedSessionsUrl: e.target.value
-                          }
-                        }))
-                      }
-                      className="rounded-xl border border-border bg-background px-3 py-2 text-xs"
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-border">
-              <button
-                type="button"
-                onClick={handleCancelEdit}
-                disabled={saving}
-                className="rounded-xl border border-border bg-secondary px-4 py-2 text-xs font-bold text-foreground cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-5 py-2 text-xs font-bold text-white shadow-sm cursor-pointer disabled:opacity-50"
-              >
-                {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
-                <span>{saving ? 'Saving...' : 'Save Changes & Sync WP'}</span>
-              </button>
-            </div>
-          </div>
-        </form>
-      ) : (
-        /* =================================================================== */
-        /* FULL REVIEW / INSPECTION VIEW (EVERY EVENT DETAIL) */
-        /* =================================================================== */
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* LEFT 2 COLUMNS: Full Event Content, Schedule, Media, Sponsors, FAQs, SEO */}
-          <div className="lg:col-span-2 space-y-6">
-            {/* Description & Excerpt */}
-            <div className="rounded-2xl border border-border bg-card p-6 shadow-sm space-y-4">
-              <h2 className="text-sm font-bold text-foreground flex items-center gap-2">
-                <FileText className="h-4 w-4 text-primary" /> Event Description &amp; Overview
-              </h2>
-              {event.excerpt && (
-                <div className="rounded-xl bg-primary/5 border border-primary/15 p-3.5 text-xs text-foreground">
-                  <span className="text-[10px] font-bold uppercase text-primary block mb-1">
-                    Short Summary / Excerpt
-                  </span>
-                  {event.excerpt}
-                </div>
-              )}
-              <div
-                className="rounded-xl border border-border bg-muted/15 p-4 text-xs text-foreground leading-relaxed prose prose-sm max-w-none dark:prose-invert whitespace-pre-wrap break-words"
-                dangerouslySetInnerHTML={{
-                  __html: event.description || '<p>No event description provided.</p>'
-                }}
-              />
-            </div>
-
-            {/* Dates, Timings & Location */}
-            <div className="rounded-2xl border border-border bg-card p-6 shadow-sm space-y-4">
-              <h2 className="text-sm font-bold text-foreground flex items-center gap-2">
-                <MapPin className="h-4 w-4 text-primary" /> Schedule, Venue &amp; Location Details
-              </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                <div className="rounded-xl border border-border bg-muted/15 p-3.5">
-                  <span className="text-[10px] font-bold uppercase text-muted-foreground block">
-                    Start Date
-                  </span>
-                  <p className="font-bold text-foreground mt-0.5">
-                    {event.dateTBA ? 'To Be Announced' : formatDate(event.startDate)}
-                  </p>
-                </div>
-                <div className="rounded-xl border border-border bg-muted/15 p-3.5">
-                  <span className="text-[10px] font-bold uppercase text-muted-foreground block">
-                    End Date
-                  </span>
-                  <p className="font-bold text-foreground mt-0.5">
-                    {event.dateTBA ? 'To Be Announced' : formatDate(event.endDate)}
-                  </p>
-                </div>
-                <div className="rounded-xl border border-border bg-muted/15 p-3.5">
-                  <span className="text-[10px] font-bold uppercase text-muted-foreground block">
-                    Daily Timings
-                  </span>
-                  <p className="font-bold text-foreground mt-0.5">{event.timings || 'Not specified'}</p>
-                </div>
-                <div className="rounded-xl border border-border bg-muted/15 p-3.5">
-                  <span className="text-[10px] font-bold uppercase text-muted-foreground block">
-                    Venue Name
-                  </span>
-                  <p className="font-bold text-foreground mt-0.5">{event.venue || 'Not specified'}</p>
-                </div>
-                <div className="rounded-xl border border-border bg-muted/15 p-3.5 sm:col-span-2">
-                  <span className="text-[10px] font-bold uppercase text-muted-foreground block">
-                    Full Address &amp; Region
-                  </span>
-                  <p className="font-bold text-foreground mt-0.5">
-                    {[event.address, event.city, event.state, event.country].filter(Boolean).join(', ') ||
-                      'Not specified'}
-                  </p>
-                  {(event.lat != null || event.lng != null) && (
-                    <p className="text-[11px] text-muted-foreground mt-1 font-mono">
-                      Coordinates: {event.lat ?? '—'}, {event.lng ?? '—'}
-                    </p>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Media, Gallery, Brochure & Social Links */}
-            <div className="rounded-2xl border border-border bg-card p-6 shadow-sm space-y-4">
-              <h2 className="text-sm font-bold text-foreground flex items-center gap-2">
-                <ImageIcon className="h-4 w-4 text-primary" /> Media, Brochure &amp; Social Channels
-              </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                <div className="rounded-xl border border-border bg-muted/15 p-3.5">
-                  <span className="text-[10px] font-bold uppercase text-muted-foreground block">
-                    Brochure PDF
-                  </span>
-                  {event.brochurePdf ? (
-                    <a
-                      href={event.brochurePdf}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 font-bold text-primary hover:underline mt-0.5 break-all"
-                    >
-                      Open Brochure <ExternalLink className="h-3 w-3 shrink-0" />
-                    </a>
-                  ) : (
-                    <p className="text-muted-foreground mt-0.5">Not uploaded</p>
-                  )}
-                </div>
-                <div className="rounded-xl border border-border bg-muted/15 p-3.5">
-                  <span className="text-[10px] font-bold uppercase text-muted-foreground block">
-                    Promo Video
-                  </span>
-                  {event.promoVideoUrl ? (
-                    <a
-                      href={event.promoVideoUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 font-bold text-primary hover:underline mt-0.5 break-all"
-                    >
-                      <Video className="h-3 w-3 shrink-0" /> Watch Video <ExternalLink className="h-3 w-3 shrink-0" />
-                    </a>
-                  ) : (
-                    <p className="text-muted-foreground mt-0.5">Not provided</p>
-                  )}
-                </div>
-              </div>
-
-              {Array.isArray(event.gallery) && event.gallery.length > 0 && (
-                <div className="space-y-2">
-                  <p className="text-[11px] font-bold uppercase text-muted-foreground">
-                    Event Gallery ({event.gallery.length} images)
-                  </p>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                    {event.gallery.map((imgUrl, idx) => (
-                      <a
-                        key={idx}
-                        href={imgUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="block h-24 rounded-xl overflow-hidden border border-border hover:opacity-90"
+                    className="w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-bold outline-none"
+                  >
+                    <option value="free">Free Visitor Pass</option>
+                    <option value="paid">Paid Ticket</option>
+                    <option value="free_then_paid">Free Early Access → Paid</option>
+                  </select>
+                  {form.ticketingMode !== 'free' && (
+                    <div className="flex gap-2">
+                      <select
+                        value={form.currency}
+                        onChange={(e) => setForm((p) => ({ ...p, currency: e.target.value }))}
+                        className="w-24 rounded-lg border border-zinc-200 bg-white px-2 py-1.5 text-xs font-bold outline-none"
                       >
-                        <img src={imgUrl} alt={`Gallery ${idx + 1}`} className="h-full w-full object-cover" />
-                      </a>
-                    ))}
-                  </div>
+                        {POPULAR_CURRENCIES.map((c) => (
+                          <option key={c.code} value={c.code}>
+                            {c.code}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="number"
+                        min="0"
+                        value={form.paidTicketPrice}
+                        onChange={(e) => setForm((p) => ({ ...p, paidTicketPrice: e.target.value }))}
+                        placeholder="Price"
+                        className="flex-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-bold outline-none"
+                      />
+                    </div>
+                  )}
                 </div>
               )}
 
-              {socialsEntries.length > 0 && (
-                <div className="space-y-2">
-                  <p className="text-[11px] font-bold uppercase text-muted-foreground flex items-center gap-1">
-                    <Share2 className="h-3 w-3" /> Social Links
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {socialsEntries.map((s) => (
-                      <a
-                        key={s.key}
-                        href={s.value}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 rounded-lg border border-border bg-muted/20 hover:bg-muted px-3 py-1.5 text-xs font-bold text-primary"
-                      >
-                        <span>{s.label}</span>
-                        <ExternalLink className="h-3 w-3" />
-                      </a>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Schedules, Sponsors, Speakers, Exhibitors & FAQs */}
-            {((event.schedules && event.schedules.length > 0) ||
-              (event.sponsorsList && event.sponsorsList.length > 0) ||
-              (event.faqsList && event.faqsList.length > 0) ||
-              (event.speakers && event.speakers.length > 0) ||
-              (event.exhibitors && event.exhibitors.length > 0)) && (
-              <div className="rounded-2xl border border-border bg-card p-6 shadow-sm space-y-5">
-                <h2 className="text-sm font-bold text-foreground flex items-center gap-2">
-                  <Layers className="h-4 w-4 text-primary" /> Program, Sponsors, Speakers &amp; FAQs
-                </h2>
-
-                {event.schedules?.length > 0 && (
-                  <div className="space-y-2">
-                    <p className="text-[11px] font-bold uppercase text-muted-foreground">
-                      Schedules ({event.schedules.length})
-                    </p>
-                    <div className="grid sm:grid-cols-2 gap-2">
-                      {event.schedules.map((sch, idx) => (
-                        <div key={idx} className="rounded-xl border border-border bg-muted/15 p-3 text-xs">
-                          <p className="font-bold text-foreground">{sch.name}</p>
-                          {sch.date && <p className="text-muted-foreground mt-0.5">{sch.date}</p>}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {event.sponsorsList?.length > 0 && (
-                  <div className="space-y-2">
-                    <p className="text-[11px] font-bold uppercase text-muted-foreground flex items-center gap-1">
-                      <Award className="h-3.5 w-3.5 text-amber-500" /> Sponsors ({event.sponsorsList.length})
-                    </p>
-                    <div className="grid sm:grid-cols-2 gap-2">
-                      {event.sponsorsList.map((sp, idx) => (
-                        <div key={idx} className="flex items-center gap-3 rounded-xl border border-border bg-muted/15 p-3 text-xs">
-                          {sp.logo && (
-                            <img src={sp.logo} alt={sp.name} className="h-9 w-9 rounded-lg object-contain bg-background border border-border p-1" />
-                          )}
-                          <div className="min-w-0 flex-1">
-                            <p className="font-bold text-foreground truncate">{sp.name}</p>
-                            {sp.tier && <p className="text-[11px] text-primary font-semibold">{sp.tier}</p>}
-                          </div>
-                          {sp.link && (
-                            <a href={sp.link} target="_blank" rel="noreferrer" className="text-primary">
-                              <ExternalLink className="h-3.5 w-3.5" />
-                            </a>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {event.speakers?.length > 0 && (
-                  <div className="space-y-2">
-                    <p className="text-[11px] font-bold uppercase text-muted-foreground flex items-center gap-1">
-                      <Users className="h-3.5 w-3.5" /> Speakers ({event.speakers.length})
-                    </p>
-                    <div className="grid sm:grid-cols-2 gap-2">
-                      {event.speakers.map((spk, idx) => (
-                        <div key={idx} className="rounded-xl border border-border bg-muted/15 p-3 text-xs">
-                          <p className="font-bold text-foreground">{spk.name}</p>
-                          <p className="text-muted-foreground">
-                            {[spk.designation, spk.company].filter(Boolean).join(' • ')}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {event.exhibitors?.length > 0 && (
-                  <div className="space-y-2">
-                    <p className="text-[11px] font-bold uppercase text-muted-foreground">
-                      Featured Exhibitors ({event.exhibitors.length})
-                    </p>
-                    <div className="grid sm:grid-cols-2 gap-2">
-                      {event.exhibitors.map((ex, idx) => (
-                        <div key={idx} className="rounded-xl border border-border bg-muted/15 p-3 text-xs">
-                          <p className="font-bold text-foreground">{ex.name}</p>
-                          {ex.boothNumber && (
-                            <p className="text-[11px] text-primary font-semibold">Booth: {ex.boothNumber}</p>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {event.faqsList?.length > 0 && (
-                  <div className="space-y-2">
-                    <p className="text-[11px] font-bold uppercase text-muted-foreground flex items-center gap-1">
-                      <HelpCircle className="h-3.5 w-3.5" /> FAQs ({event.faqsList.length})
-                    </p>
-                    <div className="space-y-2">
-                      {event.faqsList.map((fq, idx) => (
-                        <div key={idx} className="rounded-xl border border-border bg-muted/15 p-3 text-xs">
-                          <p className="font-bold text-foreground">{fq.question}</p>
-                          <p className="text-muted-foreground mt-1">{fq.answer}</p>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* SEO & Virtual Settings */}
-            <div className="rounded-2xl border border-border bg-card p-6 shadow-sm space-y-4">
-              <h2 className="text-sm font-bold text-foreground flex items-center gap-2">
-                <Search className="h-4 w-4 text-primary" /> SEO Metadata &amp; Virtual Config
-              </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                <div className="rounded-xl border border-border bg-muted/15 p-3">
-                  <span className="text-[10px] font-bold uppercase text-muted-foreground block">Meta Title</span>
-                  <p className="font-semibold text-foreground mt-0.5">{event.seo?.metaTitle || 'Default title'}</p>
-                </div>
-                <div className="rounded-xl border border-border bg-muted/15 p-3">
-                  <span className="text-[10px] font-bold uppercase text-muted-foreground block">Focus Keyword</span>
-                  <p className="font-semibold text-foreground mt-0.5">{event.seo?.focusKeyword || 'Not set'}</p>
-                </div>
-                <div className="rounded-xl border border-border bg-muted/15 p-3 sm:col-span-2">
-                  <span className="text-[10px] font-bold uppercase text-muted-foreground block">Meta Description</span>
-                  <p className="text-foreground mt-0.5">{event.seo?.metaDescription || 'Not set'}</p>
-                </div>
-                {event.livestream?.enabled && (
-                  <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 sm:col-span-2">
-                    <span className="text-[10px] font-bold uppercase text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                      <Radio className="h-3 w-3" /> Livestream Enabled ({event.livestream.provider})
-                    </span>
-                    <p className="text-foreground mt-0.5 break-all">{event.livestream.streamUrl || 'Stream URL not set'}</p>
-                  </div>
-                )}
+              <div className="w-full rounded-xl bg-[#FFCC00] py-3 text-center text-xs font-extrabold text-zinc-950 shadow-2xs select-none">
+                Request Visitor Pass (0)
               </div>
             </div>
-          </div>
 
-          {/* RIGHT COLUMN: Organiser Info, Ticketing, Taxonomy, Sync & Moderation */}
-          <div className="space-y-6">
-            {/* Organiser Card */}
-            <div className="rounded-2xl border border-border bg-card p-5 shadow-sm space-y-4">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                  <Building2 className="h-4 w-4 text-primary" /> Organiser Details
+            {/* Admin-Only Organiser Details & Visibility Control Card */}
+            <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs space-y-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-extrabold text-zinc-900 flex items-center gap-2">
+                  <Building2 className="h-4 w-4 text-[#FF2E63]" /> Organiser (Admin View)
                 </h3>
                 <span
                   className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold border ${
-                    event.showOrganizerDetails
-                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
-                      : 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
+                    live.showOrganizerDetails
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : 'bg-amber-50 text-amber-700 border-amber-200'
                   }`}
                 >
-                  {event.showOrganizerDetails ? (
+                  {live.showOrganizerDetails ? (
                     <>
                       <Eye className="h-3 w-3" /> Public
                     </>
                   ) : (
                     <>
-                      <Lock className="h-3 w-3" /> Hidden (Admin Only)
+                      <Lock className="h-3 w-3" /> Hidden
                     </>
                   )}
                 </span>
               </div>
 
-              <div className="rounded-xl border border-border/80 bg-muted/20 p-3 flex items-center justify-between gap-2.5">
-                <p className="text-[11px] text-muted-foreground leading-snug">
-                  {event.showOrganizerDetails
-                    ? 'Visible publicly on the user event page.'
-                    : 'Hidden from public users by default. Only visible to Admin.'}
+              <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3 flex items-center justify-between gap-2">
+                <p className="text-[11px] text-zinc-600 leading-snug">
+                  {live.showOrganizerDetails
+                    ? 'Visible publicly on the event page.'
+                    : 'Hidden from public visitors by default.'}
                 </p>
                 <button
                   type="button"
                   onClick={handleToggleOrganizerVisibility}
                   disabled={togglingOrgVisibility}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-bold transition-colors shrink-0 disabled:opacity-60 ${
-                    event.showOrganizerDetails
-                      ? 'border border-border bg-background text-foreground hover:bg-muted'
-                      : 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs'
+                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition-colors shrink-0 cursor-pointer disabled:opacity-60 ${
+                    live.showOrganizerDetails
+                      ? 'border border-zinc-300 bg-white text-zinc-800 hover:bg-zinc-100'
+                      : 'bg-emerald-600 text-white hover:bg-emerald-700'
                   }`}
                 >
                   {togglingOrgVisibility ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : event.showOrganizerDetails ? (
-                    <EyeOff className="h-3.5 w-3.5" />
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : live.showOrganizerDetails ? (
+                    <EyeOff className="h-3 w-3" />
                   ) : (
-                    <Globe className="h-3.5 w-3.5" />
+                    <Globe className="h-3 w-3" />
                   )}
-                  <span>{event.showOrganizerDetails ? 'Hide Details' : 'Make Public'}</span>
+                  <span>{live.showOrganizerDetails ? 'Hide' : 'Make Public'}</span>
                 </button>
               </div>
-              <div className="flex items-center gap-3">
-                {orgDisplayLogo ? (
-                  <img
-                    src={orgDisplayLogo}
-                    alt={orgDisplayName}
-                    className="h-12 w-12 rounded-xl object-contain border border-border bg-background p-1"
-                  />
-                ) : (
-                  <div className="h-12 w-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-black text-lg">
-                    {orgDisplayName.charAt(0).toUpperCase()}
-                  </div>
-                )}
-                <div className="min-w-0">
-                  <p className="text-sm font-bold text-foreground truncate">{orgDisplayName}</p>
-                  <p className="text-[11px] text-muted-foreground">
-                    {event.isClaimed ? 'Verified Claimed Organiser' : 'Event Submitter'}
-                  </p>
+
+              <div className="space-y-2 text-xs">
+                <div className="rounded-xl border border-zinc-100 bg-zinc-50/70 p-2.5">
+                  <span className="text-[10px] font-bold uppercase text-zinc-400 block">Organiser Name</span>
+                  <p className="font-bold text-zinc-900 mt-0.5">{live.orgDisplayName}</p>
                 </div>
-              </div>
-              <div className="space-y-2.5 text-xs">
-                <div className="rounded-xl border border-border bg-muted/15 p-3">
-                  <span className="text-[10px] font-bold uppercase text-muted-foreground flex items-center gap-1">
+                <div className="rounded-xl border border-zinc-100 bg-zinc-50/70 p-2.5">
+                  <span className="text-[10px] font-bold uppercase text-zinc-400 flex items-center gap-1">
                     <Mail className="h-3 w-3" /> Email
                   </span>
-                  <p className="font-semibold text-foreground break-all mt-0.5">{orgDisplayEmail}</p>
+                  <p className="font-semibold text-zinc-900 break-all mt-0.5">
+                    {live.orgDisplayEmail || 'Not provided'}
+                  </p>
                 </div>
-                <div className="rounded-xl border border-border bg-muted/15 p-3">
-                  <span className="text-[10px] font-bold uppercase text-muted-foreground flex items-center gap-1">
+                <div className="rounded-xl border border-zinc-100 bg-zinc-50/70 p-2.5">
+                  <span className="text-[10px] font-bold uppercase text-zinc-400 flex items-center gap-1">
                     <Phone className="h-3 w-3" /> Phone
                   </span>
-                  <p className="font-semibold text-foreground mt-0.5">{orgDisplayPhone}</p>
+                  <p className="font-semibold text-zinc-900 mt-0.5">{live.orgDisplayPhone || 'Not provided'}</p>
                 </div>
-                {orgDisplayWebsite && (
-                  <div className="rounded-xl border border-border bg-muted/15 p-3">
-                    <span className="text-[10px] font-bold uppercase text-muted-foreground flex items-center gap-1">
+                {live.orgDisplayWebsite && (
+                  <div className="rounded-xl border border-zinc-100 bg-zinc-50/70 p-2.5">
+                    <span className="text-[10px] font-bold uppercase text-zinc-400 flex items-center gap-1">
                       <Globe className="h-3 w-3" /> Website
                     </span>
                     <a
-                      href={orgDisplayWebsite}
+                      href={live.orgDisplayWebsite}
                       target="_blank"
                       rel="noreferrer"
-                      className="font-bold text-primary hover:underline inline-flex items-center gap-1 mt-0.5 break-all"
+                      className="font-bold text-indigo-600 hover:underline inline-flex items-center gap-1 break-all mt-0.5"
                     >
-                      {orgDisplayWebsite} <ExternalLink className="h-3 w-3 shrink-0" />
+                      {live.orgDisplayWebsite} <ExternalLink className="h-3 w-3 shrink-0" />
                     </a>
                   </div>
                 )}
-                {event.orgDesc && (
-                  <div className="rounded-xl border border-border bg-muted/15 p-3">
-                    <span className="text-[10px] font-bold uppercase text-muted-foreground block">
-                      About Organiser
-                    </span>
-                    <p className="text-muted-foreground mt-0.5 leading-relaxed">{event.orgDesc}</p>
-                  </div>
-                )}
               </div>
             </div>
 
-            {/* Ticketing & Pricing Card */}
-            <div className="rounded-2xl border border-border bg-card p-5 shadow-sm space-y-3 text-xs">
-              <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                <Ticket className="h-4 w-4 text-primary" /> Ticketing &amp; Entry
+            {/* WordPress Sync & Platform Metadata Card */}
+            <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs space-y-2.5 text-xs">
+              <h3 className="text-sm font-extrabold text-zinc-900 flex items-center gap-2">
+                <Globe className="h-4 w-4 text-blue-600" /> Publishing &amp; WordPress Sync
               </h3>
-              <div className="flex items-center justify-between py-1.5 border-b border-border/60">
-                <span className="text-muted-foreground">Mode</span>
-                <span className="font-bold text-foreground uppercase">
-                  {(event.ticketingMode || (event.isFreeEvent === false ? 'paid' : 'free')).replace(/_/g, ' ')}
-                </span>
+              <div className="flex items-center justify-between py-1.5 border-b border-zinc-100">
+                <span className="text-zinc-500">Status</span>
+                <span className="font-bold text-zinc-900 capitalize">{live.status}</span>
               </div>
-              <div className="flex items-center justify-between py-1.5 border-b border-border/60">
-                <span className="text-muted-foreground">Ticket Price</span>
-                <span className="font-bold text-foreground">
-                  {event.isFreeEvent !== false && event.ticketingMode === 'free'
-                    ? 'Free'
-                    : `${event.currency || 'INR'} ${event.paidTicketPrice || 0}`}
-                </span>
-              </div>
-              {event.freePassQuota > 0 && (
-                <div className="flex items-center justify-between py-1.5 border-b border-border/60">
-                  <span className="text-muted-foreground">Free Pass Quota</span>
-                  <span className="font-bold text-foreground">
-                    {event.freePassClaimedCount || 0} / {event.freePassQuota}
-                  </span>
-                </div>
-              )}
-              {event.freePassUntil && (
-                <div className="flex items-center justify-between py-1.5 border-b border-border/60">
-                  <span className="text-muted-foreground">Free Until</span>
-                  <span className="font-bold text-foreground">{formatDate(event.freePassUntil)}</span>
-                </div>
-              )}
-              <div className="flex items-center justify-between py-1.5">
-                <span className="text-muted-foreground">Max Registrations</span>
-                <span className="font-bold text-foreground">
-                  {event.registrationSettings?.maxLimit?.toLocaleString() || '1,000'}
-                </span>
-              </div>
-            </div>
-
-            {/* Tags & WordPress Sync Metadata */}
-            <div className="rounded-2xl border border-border bg-card p-5 shadow-sm space-y-3 text-xs">
-              <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                <Tag className="h-4 w-4 text-primary" /> Tags &amp; Platform Sync
-              </h3>
-              {Array.isArray(event.tags) && event.tags.length > 0 ? (
-                <div className="flex flex-wrap gap-1.5">
-                  {event.tags.map((t, idx) => (
-                    <span
-                      key={idx}
-                      className="rounded-md bg-secondary px-2 py-0.5 text-[11px] font-semibold text-foreground"
-                    >
-                      #{t}
-                    </span>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-muted-foreground">No tags assigned</p>
-              )}
-
-              <div className="pt-2 border-t border-border/60 space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">WordPress Post ID</span>
-                  <span className="font-bold font-mono text-foreground">
-                    {event.wpPostId ? `#${event.wpPostId}` : 'Not synced'}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">Created On</span>
-                  <span className="font-semibold text-foreground">{formatDate(event.createdAt)}</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">Last Updated</span>
-                  <span className="font-semibold text-foreground">{formatDate(event.updatedAt)}</span>
-                </div>
-                {event.wpPostId && (
+              <div className="flex items-center justify-between py-1.5 border-b border-zinc-100">
+                <span className="text-zinc-500">WordPress Post</span>
+                {event.wpPostId ? (
                   <a
-                    href={liveEventUrl}
+                    href={liveWpUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="mt-2 w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-secondary hover:bg-secondary/80 py-2 text-xs font-bold text-foreground"
+                    className="font-bold text-blue-600 hover:underline inline-flex items-center gap-1"
                   >
-                    <Globe className="h-3.5 w-3.5 text-blue-500" />
-                    <span>Open Live Public Listing</span>
-                    <ExternalLink className="h-3 w-3" />
+                    #{event.wpPostId} <ExternalLink className="h-3 w-3" />
                   </a>
+                ) : (
+                  <span className="font-semibold text-amber-600">Not synced yet</span>
                 )}
+              </div>
+              <div className="flex items-center justify-between py-1.5 border-b border-zinc-100">
+                <span className="text-zinc-500">Claimed</span>
+                <span className="font-bold text-zinc-900">{event.isClaimed ? 'Yes' : 'Unclaimed'}</span>
+              </div>
+              <div className="flex items-center justify-between py-1.5">
+                <span className="text-zinc-500">Record ID</span>
+                <span className="font-mono text-[10px] text-zinc-500">{event._id}</span>
               </div>
             </div>
           </div>
         </div>
-      )}
+      </form>
 
-      {/* Event Rejection Reason Modal */}
+      {/* Rejection Reason Modal */}
       {rejectModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!rejectionReason.trim()) return;
-              handleModerateStatus('reject', rejectionReason);
-            }}
-            className="w-full max-w-lg rounded-2xl border border-border bg-card p-6 shadow-2xl space-y-4"
-          >
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-foreground">Reject Event Submission</h3>
+              <h3 className="text-base font-bold text-foreground flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 text-rose-500" /> Reject Event Submission
+              </h3>
               <button
                 type="button"
                 onClick={() => setRejectModalOpen(false)}
-                className="p-1 text-muted-foreground hover:text-foreground"
+                className="text-muted-foreground hover:text-foreground cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
             <p className="text-xs text-muted-foreground">
-              Provide a clear reason for rejecting <strong>{event.title}</strong>. This reason will be visible to the organiser.
+              Provide a clear reason for rejecting <strong className="text-foreground">{event.title}</strong>.
             </p>
             <textarea
-              required
               rows={4}
               value={rejectionReason}
               onChange={(e) => setRejectionReason(e.target.value)}
-              placeholder="e.g. Incomplete venue address, invalid dates, or duplicate listing..."
-              className="w-full rounded-xl border border-border bg-background p-3 text-xs text-foreground"
+              placeholder="e.g., Missing official venue verification or duplicate event listing..."
+              className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-xs text-foreground outline-none focus:ring-2 focus:ring-rose-500/30"
             />
-            <div className="flex justify-end gap-2">
+            <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setRejectModalOpen(false)}
-                className="rounded-xl border border-border bg-secondary px-4 py-2 text-xs font-bold text-foreground"
+                className="rounded-xl border border-border bg-secondary px-4 py-2 text-xs font-bold text-foreground cursor-pointer"
               >
                 Cancel
               </button>
               <button
-                type="submit"
-                disabled={actionLoading || !rejectionReason.trim()}
-                className="rounded-xl bg-rose-600 hover:bg-rose-500 px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+                type="button"
+                disabled={!rejectionReason.trim() || actionLoading}
+                onClick={() => handleModerateStatus('reject', rejectionReason)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 px-4 py-2 text-xs font-bold text-white disabled:opacity-50 cursor-pointer"
               >
-                {actionLoading ? 'Rejecting...' : 'Confirm Rejection'}
+                {actionLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <X className="h-3.5 w-3.5" />}
+                <span>Confirm Reject</span>
               </button>
             </div>
-          </form>
+          </div>
         </div>
       )}
     </div>
