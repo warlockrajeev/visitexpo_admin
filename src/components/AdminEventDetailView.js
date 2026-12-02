@@ -47,7 +47,10 @@ import {
   Loader2,
   Plus,
   Share2,
-  Layers
+  Layers,
+  Eye,
+  EyeOff,
+  Lock
 } from 'lucide-react';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
@@ -119,6 +122,7 @@ function buildEditForm(ev) {
     orgWebsite: ev.orgWebsite || ev.organizer?.website || '',
     orgLogo: ev.orgLogo || ev.organizer?.logo || '',
     orgDesc: ev.orgDesc || '',
+    showOrganizerDetails: Boolean(ev.showOrganizerDetails),
     ticketingMode: ev.ticketingMode || (ev.isFreeEvent === false ? 'paid' : 'free'),
     isFreeEvent: ev.isFreeEvent !== false,
     paidTicketPrice: ev.paidTicketPrice ?? 0,
@@ -181,6 +185,7 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
   const [saving, setSaving] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [syncingWp, setSyncingWp] = useState(false);
+  const [togglingOrgVisibility, setTogglingOrgVisibility] = useState(false);
   const [toast, setToast] = useState(null);
 
   // Rejection modal state
@@ -323,6 +328,7 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
         orgWebsite: form.orgWebsite.trim(),
         orgLogo: form.orgLogo.trim(),
         orgDesc: form.orgDesc.trim(),
+        showOrganizerDetails: Boolean(form.showOrganizerDetails),
         ticketingMode: form.ticketingMode,
         isFreeEvent: form.ticketingMode === 'free',
         paidTicketPrice: Number(form.paidTicketPrice) || 0,
@@ -447,6 +453,39 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
       });
     } finally {
       setSyncingWp(false);
+    }
+  };
+
+  const handleToggleOrganizerVisibility = async () => {
+    if (!event?._id) return;
+    const nextPublic = !Boolean(event.showOrganizerDetails);
+    setTogglingOrgVisibility(true);
+    try {
+      const res = await axios.put(
+        `${API_URL}/admin/events/${event._id}/organizer-visibility`,
+        { showOrganizerDetails: nextPublic },
+        { headers: { Authorization: `Bearer ${accessToken}` } }
+      );
+      if (res.data?.success) {
+        const updatedVisible = Boolean(res.data.showOrganizerDetails);
+        setEvent((prev) => (prev ? { ...prev, showOrganizerDetails: updatedVisible } : prev));
+        setForm((prev) => (prev ? { ...prev, showOrganizerDetails: updatedVisible } : prev));
+        setToast({
+          type: 'success',
+          message:
+            res.data.message ||
+            (updatedVisible
+              ? 'Organiser details are now public on the event page.'
+              : 'Organiser details are now hidden from the public event page.')
+        });
+      }
+    } catch (err) {
+      setToast({
+        type: 'error',
+        message: err.response?.data?.error || 'Failed to update organiser visibility.'
+      });
+    } finally {
+      setTogglingOrgVisibility(false);
     }
   };
 
@@ -1101,6 +1140,40 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
 
             {editTab === 'organizer' && (
               <div className="space-y-4">
+                <div className="rounded-xl border border-border bg-muted/20 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                      {form.showOrganizerDetails ? (
+                        <Eye className="h-3.5 w-3.5 text-emerald-600" />
+                      ) : (
+                        <Lock className="h-3.5 w-3.5 text-amber-600" />
+                      )}
+                      Public Visibility on User Event Page
+                    </p>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                      Organiser details are hidden by default and only visible to Admins unless made public.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setForm((p) => ({ ...p, showOrganizerDetails: !p.showOrganizerDetails }))}
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors shrink-0 ${
+                      form.showOrganizerDetails
+                        ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                        : 'bg-zinc-900 text-white hover:bg-zinc-800'
+                    }`}
+                  >
+                    {form.showOrganizerDetails ? (
+                      <>
+                        <Eye className="h-3.5 w-3.5" /> Public (Click to Hide)
+                      </>
+                    ) : (
+                      <>
+                        <Globe className="h-3.5 w-3.5" /> Make Public
+                      </>
+                    )}
+                  </button>
+                </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-[11px] font-bold uppercase text-muted-foreground mb-1">
@@ -1998,9 +2071,55 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
           <div className="space-y-6">
             {/* Organiser Card */}
             <div className="rounded-2xl border border-border bg-card p-5 shadow-sm space-y-4">
-              <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                <Building2 className="h-4 w-4 text-primary" /> Organiser Details
-              </h3>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+                  <Building2 className="h-4 w-4 text-primary" /> Organiser Details
+                </h3>
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold border ${
+                    event.showOrganizerDetails
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
+                      : 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
+                  }`}
+                >
+                  {event.showOrganizerDetails ? (
+                    <>
+                      <Eye className="h-3 w-3" /> Public
+                    </>
+                  ) : (
+                    <>
+                      <Lock className="h-3 w-3" /> Hidden (Admin Only)
+                    </>
+                  )}
+                </span>
+              </div>
+
+              <div className="rounded-xl border border-border/80 bg-muted/20 p-3 flex items-center justify-between gap-2.5">
+                <p className="text-[11px] text-muted-foreground leading-snug">
+                  {event.showOrganizerDetails
+                    ? 'Visible publicly on the user event page.'
+                    : 'Hidden from public users by default. Only visible to Admin.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={handleToggleOrganizerVisibility}
+                  disabled={togglingOrgVisibility}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-bold transition-colors shrink-0 disabled:opacity-60 ${
+                    event.showOrganizerDetails
+                      ? 'border border-border bg-background text-foreground hover:bg-muted'
+                      : 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs'
+                  }`}
+                >
+                  {togglingOrgVisibility ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : event.showOrganizerDetails ? (
+                    <EyeOff className="h-3.5 w-3.5" />
+                  ) : (
+                    <Globe className="h-3.5 w-3.5" />
+                  )}
+                  <span>{event.showOrganizerDetails ? 'Hide Details' : 'Make Public'}</span>
+                </button>
+              </div>
               <div className="flex items-center gap-3">
                 {orgDisplayLogo ? (
                   <img

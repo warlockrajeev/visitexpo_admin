@@ -35,6 +35,8 @@ import {
   Trash2,
   Clock,
   Eye,
+  EyeOff,
+  Lock,
   UploadCloud,
   FileText,
   DollarSign,
@@ -251,6 +253,7 @@ export default function AdminEventsPage() {
   const [newSponsor, setNewSponsor] = useState({ name: '', link: '', logo: '', tier: 'Our Sponsors' });
   const [saving, setSaving] = useState(false);
   const [syncingWpId, setSyncingWpId] = useState(null);
+  const [togglingOrgId, setTogglingOrgId] = useState(null);
 
   // Feedback notifications
   const [feedback, setFeedback] = useState(null); // { type: 'success' | 'error', message: '' }
@@ -511,6 +514,39 @@ export default function AdminEventsPage() {
       });
     } finally {
       setSaving(false);
+    }
+  };
+
+  // Toggle public visibility of organiser details for an event
+  const handleToggleOrgVisibility = async (eventItem) => {
+    if (!eventItem?._id) return;
+    const nextPublic = !Boolean(eventItem.showOrganizerDetails);
+    setTogglingOrgId(eventItem._id);
+    try {
+      const res = await axios.put(
+        `${API_URL}/admin/events/${eventItem._id}/organizer-visibility`,
+        { showOrganizerDetails: nextPublic },
+        { headers: { Authorization: `Bearer ${accessToken}` } }
+      );
+      if (res.data?.success) {
+        const visible = Boolean(res.data.showOrganizerDetails);
+        setEvents((prev) =>
+          prev.map((ev) => (ev._id === eventItem._id ? { ...ev, showOrganizerDetails: visible } : ev))
+        );
+        setFeedback({
+          type: 'success',
+          message: visible
+            ? `Organiser details for "${eventItem.title}" are now Public.`
+            : `Organiser details for "${eventItem.title}" are now Hidden (Admin Only).`
+        });
+      }
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        message: err.response?.data?.error || 'Failed to update organiser visibility.'
+      });
+    } finally {
+      setTogglingOrgId(null);
     }
   };
 
@@ -881,7 +917,7 @@ export default function AdminEventsPage() {
 
                       {/* Organizer */}
                       <td className="px-3 py-1.5">
-                        <div className="space-y-0.5 max-w-[150px]">
+                        <div className="space-y-1 max-w-[165px]">
                           <p className="font-semibold text-foreground flex items-center gap-1 truncate text-xs leading-tight" title={event.orgName || event.organizer?.name}>
                             <Building2 className="h-3 w-3 text-muted-foreground shrink-0" />
                             <span className="truncate">{event.orgName || event.organizer?.name || 'VisitExpo Organiser'}</span>
@@ -889,6 +925,30 @@ export default function AdminEventsPage() {
                           <p className="text-[10px] text-muted-foreground truncate" title={event.orgEmail || event.organizer?.email}>
                             {event.orgEmail || event.organizer?.email || 'organizer@visitexpo.in'}
                           </p>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleOrgVisibility(event)}
+                            disabled={togglingOrgId === event._id}
+                            title={
+                              event.showOrganizerDetails
+                                ? 'Organiser details are Public. Click to hide from public users.'
+                                : 'Organiser details are Hidden (Admin Only). Click to make public.'
+                            }
+                            className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold border transition-colors disabled:opacity-60 ${
+                              event.showOrganizerDetails
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                                : 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'
+                            }`}
+                          >
+                            {togglingOrgId === event._id ? (
+                              <Loader2 className="h-2.5 w-2.5 animate-spin" />
+                            ) : event.showOrganizerDetails ? (
+                              <Eye className="h-2.5 w-2.5" />
+                            ) : (
+                              <Lock className="h-2.5 w-2.5" />
+                            )}
+                            <span>{event.showOrganizerDetails ? 'Public' : 'Hidden • Make Public'}</span>
+                          </button>
                         </div>
                       </td>
 
