@@ -13,6 +13,7 @@ import Link from 'next/link';
 import axios from 'axios';
 import { useAuth } from '@/context/AuthContext.js';
 import AdminEventDetailView from '@/components/AdminEventDetailView.js';
+import AdminClaimDetailView from '@/components/AdminClaimDetailView.js';
 import {
   ShieldCheck,
   CheckCircle2,
@@ -52,6 +53,10 @@ export default function ModerationDetailPage() {
 
   if (type === 'events') {
     return <AdminEventDetailView eventId={id} source="moderation" />;
+  }
+
+  if (type === 'claims') {
+    return <AdminClaimDetailView claimEventId={id} />;
   }
 
   return <StandardModerationDetailView type={type} id={id} />;

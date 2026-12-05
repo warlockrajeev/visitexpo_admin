@@ -63,9 +63,6 @@ import {
 } from 'lucide-react';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
-const CLIENT_SITE_URL =
-  process.env.NEXT_PUBLIC_CLIENT_URL ||
-  (process.env.NODE_ENV === 'production' ? 'https://client.visitexpo.in' : 'http://localhost:3000');
 
 const CATEGORIES_LIST = [
   'Technology & AI',
@@ -720,7 +717,6 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
   const isCleanPreview = isEditing && editorMode === 'preview';
   const isDraftOrPending = live.status === 'draft' || live.status === 'pending';
   const liveWpUrl = event.wpUrl || `https://visitexpo.in/event/${live.slug}`;
-  const liveClientUrl = `${CLIENT_SITE_URL}/expo/${encodeURIComponent(live.slug || '')}`;
   const mapQuery = [live.venue, live.address, live.city, live.state, live.country].filter(Boolean).join(', ');
   const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery || 'India')}`;
 
@@ -902,17 +898,6 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
                   )}
                 </>
               )}
-
-              <a
-                href={liveClientUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 px-3 py-2 text-xs font-bold text-zinc-700 transition-all"
-                title="Open live user-facing event page"
-              >
-                <ExternalLink className="h-3.5 w-3.5 text-[#FF2E63]" />
-                <span className="hidden sm:inline">Live Page</span>
-              </a>
 
               <button
                 type="button"
