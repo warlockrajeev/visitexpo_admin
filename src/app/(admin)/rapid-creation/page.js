@@ -183,14 +183,15 @@ export default function RapidCreationPage() {
     }
   };
 
-  // Fetch Users for Rapid Table
-  const fetchRapidUsers = async (silent = false) => {
+  // Fetch Users for Rapid Table (with 1 automatic retry on transient network/throttle timeout)
+  const fetchRapidUsers = async (silent = false, attempt = 0) => {
     if (!accessToken) return;
     if (!silent) setLoadingUsers(true);
     try {
       const res = await axios.get(`${API_URL}/admin/rapid-users`, {
         params: { role: 'all' },
-        headers: { Authorization: `Bearer ${accessToken}` }
+        headers: { Authorization: `Bearer ${accessToken}` },
+        timeout: 20000
       });
       if (res.data && res.data.success) {
         const uList = res.data.users || [];
@@ -209,7 +210,12 @@ export default function RapidCreationPage() {
         } catch (e) {}
       }
     } catch (err) {
+      if (attempt < 1) {
+        await new Promise((r) => setTimeout(r, 1200));
+        return fetchRapidUsers(silent, attempt + 1);
+      }
       console.error('Fetch rapid users error:', err);
+      showFeedback('error', err.response?.data?.error || 'Failed to load users. Please click Refresh to try again.');
     } finally {
       setLoadingUsers(false);
     }

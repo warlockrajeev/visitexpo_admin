@@ -273,12 +273,13 @@ export default function ActivityMonitorPage() {
     return () => clearTimeout(timer);
   }, [authLoading, accessToken, fetchActivities]);
 
-  // Live 15s auto-refresh when enabled on timeline
+  // Live 45s auto-refresh when enabled on timeline (paused when tab is hidden to avoid throttling)
   useEffect(() => {
     if (!autoRefresh || !accessToken) return undefined;
     const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       fetchActivities({ silent: true });
-    }, 15000);
+    }, 45000);
     return () => clearInterval(interval);
   }, [autoRefresh, accessToken, fetchActivities]);
 
@@ -1129,7 +1130,7 @@ export default function ActivityMonitorPage() {
             }`}
           >
             <Clock className="w-3.5 h-3.5" />
-            Auto-Refresh (15s): {autoRefresh ? 'ON' : 'OFF'}
+            Auto-Refresh (45s): {autoRefresh ? 'ON' : 'OFF'}
           </button>
 
           <button
