@@ -59,7 +59,8 @@ import {
   Store,
   ChevronRight,
   MonitorPlay,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Copy
 } from 'lucide-react';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
@@ -96,6 +97,63 @@ const POPULAR_CURRENCIES = [
   { code: 'CAD', symbol: 'CA$', label: 'CAD (CA$) - Canadian Dollar' },
   { code: 'JPY', symbol: '¥', label: 'JPY (¥) - Japanese Yen' }
 ];
+
+const SCHEDULE_TIME_OPTIONS = [
+  'All Day',
+  '09:00 AM - 06:00 PM',
+  '10:00 AM - 06:00 PM',
+  '10:00 AM - 07:00 PM',
+  '07:00 AM',
+  '07:30 AM',
+  '08:00 AM',
+  '08:30 AM',
+  '09:00 AM',
+  '09:30 AM',
+  '10:00 AM',
+  '10:30 AM',
+  '11:00 AM',
+  '11:30 AM',
+  '12:00 PM',
+  '12:30 PM',
+  '01:00 PM',
+  '01:30 PM',
+  '02:00 PM',
+  '02:30 PM',
+  '03:00 PM',
+  '03:30 PM',
+  '04:00 PM',
+  '04:30 PM',
+  '05:00 PM',
+  '05:30 PM',
+  '06:00 PM',
+  '06:30 PM',
+  '07:00 PM',
+  '07:30 PM',
+  '08:00 PM',
+  '08:30 PM',
+  '09:00 PM',
+  '09:30 PM',
+  '10:00 PM'
+];
+
+function formatShortDayDate(isoDate) {
+  if (!isoDate) return '';
+  const d = new Date(`${isoDate}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return isoDate;
+  return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+function buildScheduleDateText(draft) {
+  if (!draft) return '';
+  let dayPart = '';
+  if (draft.dayOption === '__custom__') {
+    dayPart = formatShortDayDate(draft.customDate);
+  } else {
+    dayPart = (draft.dayOption || '').trim();
+  }
+  const timePart = (draft.time || '').trim();
+  return [dayPart, timePart].filter(Boolean).join(', ');
+}
 
 function getCurrencySymbol(code = 'INR') {
   const match = POPULAR_CURRENCIES.find((c) => c.code === String(code || 'INR').toUpperCase());
@@ -157,6 +215,17 @@ function toInputDate(raw) {
   return d.toISOString().slice(0, 10);
 }
 
+function getFileNameFromUrl(url) {
+  if (!url || typeof url !== 'string') return '';
+  try {
+    const clean = url.split('?')[0].split('#')[0];
+    const parts = clean.split('/').filter(Boolean);
+    return decodeURIComponent(parts[parts.length - 1] || '');
+  } catch {
+    return '';
+  }
+}
+
 function buildEditForm(ev) {
   const categoriesArr = Array.isArray(ev.categories) ? ev.categories.filter(Boolean) : [];
   return {
@@ -196,9 +265,15 @@ function buildEditForm(ev) {
     freePassUntil: toInputDate(ev.freePassUntil),
     banner: ev.banner || '',
     bannerAlt: ev.bannerAlt || '',
+    bannerTitle: ev.bannerTitle || '',
+    bannerCaption: ev.bannerCaption || '',
+    bannerDescription: ev.bannerDescription || '',
+    bannerWidth: ev.bannerWidth || null,
+    bannerHeight: ev.bannerHeight || null,
     brochurePdf: ev.brochurePdf || '',
     promoVideoUrl: ev.promoVideoUrl || '',
     gallery: Array.isArray(ev.gallery) ? ev.gallery.filter(Boolean) : [],
+    galleryMeta: Array.isArray(ev.galleryMeta) ? ev.galleryMeta : [],
     socials: {
       facebook: ev.socials?.facebook || '',
       linkedin: ev.socials?.linkedin || '',
@@ -250,10 +325,13 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
   const [form, setForm] = useState(null);
 
   // Add-item drafts inside Visual Editor
-  const [newSchedule, setNewSchedule] = useState({ name: '', date: '' });
+  const [newSchedule, setNewSchedule] = useState({ name: '', dayOption: '', customDate: '', time: '' });
   const [newSponsor, setNewSponsor] = useState({ name: '', tier: 'Our Sponsors', link: '', logo: '' });
   const [newFaq, setNewFaq] = useState({ question: '', answer: '' });
   const [showMediaInputs, setShowMediaInputs] = useState(false);
+  const [selectedMediaTarget, setSelectedMediaTarget] = useState({ type: 'banner', index: 0 });
+  const [copiedFileUrl, setCopiedFileUrl] = useState(false);
+  const [bannerNaturalDims, setBannerNaturalDims] = useState({ width: null, height: null });
 
   // Direct file upload refs & states (Cloudinary via POST /api/upload)
   const bannerInputRef = useRef(null);
@@ -388,9 +466,15 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
       freePassUntil: form.freePassUntil || null,
       banner: form.banner,
       bannerAlt: form.bannerAlt,
+      bannerTitle: form.bannerTitle,
+      bannerCaption: form.bannerCaption,
+      bannerDescription: form.bannerDescription,
+      bannerWidth: form.bannerWidth,
+      bannerHeight: form.bannerHeight,
       brochurePdf: form.brochurePdf,
       promoVideoUrl: form.promoVideoUrl,
       gallery: form.gallery || [],
+      galleryMeta: form.galleryMeta || [],
       socials: form.socials || {},
       schedules: form.schedules || [],
       sponsorsList: form.sponsorsList || [],
@@ -428,7 +512,61 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
     if (!res.data?.success || !res.data?.url) {
       throw new Error(res.data?.error || 'Upload failed.');
     }
-    return res.data.url;
+    return {
+      url: res.data.url,
+      width: res.data.width || null,
+      height: res.data.height || null
+    };
+  };
+
+  const getGalleryMetaEntry = (url) => {
+    const list = Array.isArray(form?.galleryMeta) ? form.galleryMeta : [];
+    const existing = list.find((m) => m && m.url === url);
+    return (
+      existing || {
+        url,
+        alt: '',
+        title: getFileNameFromUrl(url).replace(/\.[^/.]+$/, ''),
+        caption: '',
+        description: '',
+        width: null,
+        height: null
+      }
+    );
+  };
+
+  const updateGalleryMetaEntry = (url, patch) => {
+    setForm((p) => {
+      if (!p) return p;
+      const list = Array.isArray(p.galleryMeta) ? [...p.galleryMeta] : [];
+      const idx = list.findIndex((m) => m && m.url === url);
+      if (idx >= 0) {
+        list[idx] = { ...list[idx], ...patch };
+      } else {
+        list.push({
+          url,
+          alt: '',
+          title: '',
+          caption: '',
+          description: '',
+          width: null,
+          height: null,
+          ...patch
+        });
+      }
+      return { ...p, galleryMeta: list };
+    });
+  };
+
+  const handleCopyFileUrl = async (urlToCopy) => {
+    if (!urlToCopy) return;
+    try {
+      await navigator.clipboard.writeText(urlToCopy);
+      setCopiedFileUrl(true);
+      setTimeout(() => setCopiedFileUrl(false), 2000);
+    } catch {
+      setToast({ type: 'error', message: 'Unable to copy URL to clipboard.' });
+    }
   };
 
   const handleBannerFileChange = async (e) => {
@@ -441,11 +579,25 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
     }
     setUploadingBanner(true);
     try {
-      const url = await uploadMediaFile(file);
-      setForm((p) => (p ? { ...p, banner: url } : p));
+      const uploaded = await uploadMediaFile(file);
+      const defaultTitle = file.name.replace(/\.[^/.]+$/, '');
+      setForm((p) =>
+        p
+          ? {
+              ...p,
+              banner: uploaded.url,
+              bannerWidth: uploaded.width || p.bannerWidth,
+              bannerHeight: uploaded.height || p.bannerHeight,
+              bannerTitle: p.bannerTitle || defaultTitle
+            }
+          : p
+      );
+      setBannerNaturalDims({ width: uploaded.width || null, height: uploaded.height || null });
+      setSelectedMediaTarget({ type: 'banner', index: 0 });
+      setShowMediaInputs(true);
       setToast({
         type: 'success',
-        message: 'Banner image uploaded! Click "Save Changes & Sync WP" to publish.'
+        message: 'Banner image uploaded! Edit Image SEO details below or click "Save Changes & Sync WP".'
       });
     } catch (err) {
       setToast({
@@ -468,16 +620,34 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
     }
     setUploadingGallery(true);
     try {
-      const uploadedUrls = [];
+      const uploadedItems = [];
       for (const file of validImages) {
-        const url = await uploadMediaFile(file);
-        if (url) uploadedUrls.push(url);
+        const uploaded = await uploadMediaFile(file);
+        if (uploaded?.url) {
+          uploadedItems.push({
+            url: uploaded.url,
+            alt: '',
+            title: file.name.replace(/\.[^/.]+$/, ''),
+            caption: '',
+            description: '',
+            width: uploaded.width || null,
+            height: uploaded.height || null
+          });
+        }
       }
-      if (uploadedUrls.length > 0) {
-        setForm((p) => (p ? { ...p, gallery: [...(p.gallery || []), ...uploadedUrls] } : p));
+      if (uploadedItems.length > 0) {
+        setForm((p) =>
+          p
+            ? {
+                ...p,
+                gallery: [...(p.gallery || []), ...uploadedItems.map((i) => i.url)],
+                galleryMeta: [...(p.galleryMeta || []), ...uploadedItems]
+              }
+            : p
+        );
         setToast({
           type: 'success',
-          message: `${uploadedUrls.length} gallery image${uploadedUrls.length > 1 ? 's' : ''} uploaded! Click "Save Changes & Sync WP" to publish.`
+          message: `${uploadedItems.length} gallery image${uploadedItems.length > 1 ? 's' : ''} uploaded! Click any photo to edit its SEO details.`
         });
       }
     } catch (err) {
@@ -496,8 +666,8 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
     if (!file) return;
     setUploadingBrochure(true);
     try {
-      const url = await uploadMediaFile(file);
-      setForm((p) => (p ? { ...p, brochurePdf: url } : p));
+      const uploaded = await uploadMediaFile(file);
+      setForm((p) => (p ? { ...p, brochurePdf: uploaded.url } : p));
       setToast({
         type: 'success',
         message: 'Brochure PDF uploaded! Click "Save Changes & Sync WP" to publish.'
@@ -522,8 +692,8 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
     }
     setUploadingSponsorLogo(true);
     try {
-      const url = await uploadMediaFile(file);
-      setNewSponsor((p) => ({ ...p, logo: url }));
+      const uploaded = await uploadMediaFile(file);
+      setNewSponsor((p) => ({ ...p, logo: uploaded.url }));
       setToast({ type: 'success', message: 'Sponsor logo uploaded!' });
     } catch (err) {
       setToast({
@@ -578,8 +748,11 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
 
       const finalSchedules = [...(form.schedules || [])];
       if (newSchedule.name.trim()) {
-        finalSchedules.push({ name: newSchedule.name.trim(), date: newSchedule.date.trim() });
-        setNewSchedule({ name: '', date: '' });
+        finalSchedules.push({
+          name: newSchedule.name.trim(),
+          date: buildScheduleDateText(newSchedule)
+        });
+        setNewSchedule({ name: '', dayOption: '', customDate: '', time: '' });
       }
 
       const finalFaqs = [...(form.faqsList || [])];
@@ -623,9 +796,25 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
         freePassUntil: form.freePassUntil ? new Date(form.freePassUntil).toISOString() : null,
         banner: form.banner.trim(),
         bannerAlt: form.bannerAlt.trim(),
+        bannerTitle: form.bannerTitle.trim(),
+        bannerCaption: form.bannerCaption.trim(),
+        bannerDescription: form.bannerDescription.trim(),
+        ...(form.bannerWidth ? { bannerWidth: Number(form.bannerWidth) } : {}),
+        ...(form.bannerHeight ? { bannerHeight: Number(form.bannerHeight) } : {}),
         brochurePdf: form.brochurePdf.trim(),
         promoVideoUrl: form.promoVideoUrl.trim(),
         gallery: form.gallery,
+        galleryMeta: (form.galleryMeta || [])
+          .filter((m) => m && m.url && form.gallery.includes(m.url))
+          .map((m) => ({
+            url: m.url,
+            alt: (m.alt || '').trim(),
+            title: (m.title || '').trim(),
+            caption: (m.caption || '').trim(),
+            description: (m.description || '').trim(),
+            width: m.width || null,
+            height: m.height || null
+          })),
         socials: form.socials,
         schedules: finalSchedules,
         sponsorsList: finalSponsors,
@@ -879,12 +1068,327 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
   const filledSocials = socialsEntries.filter((s) => Boolean(s.value));
 
   const currSymbol = getCurrencySymbol(live.currency);
+  const eventScheduleDayOptions = (() => {
+    const startRaw = form?.startDate || toInputDate(event?.startDate);
+    const endRaw = form?.endDate || toInputDate(event?.endDate) || startRaw;
+    if (startRaw) {
+      const start = new Date(`${startRaw}T00:00:00`);
+      const end = endRaw ? new Date(`${endRaw}T00:00:00`) : start;
+      if (!Number.isNaN(start.getTime())) {
+        const opts = [];
+        const limitEnd = !Number.isNaN(end.getTime()) && end >= start ? end : start;
+        const cursor = new Date(start.getTime());
+        let dayNum = 1;
+        while (cursor <= limitEnd && dayNum <= 31) {
+          const iso = cursor.toISOString().slice(0, 10);
+          const formatted = formatShortDayDate(iso);
+          opts.push({ value: `Day ${dayNum} (${formatted})`, label: `Day ${dayNum} – ${formatted}` });
+          cursor.setDate(cursor.getDate() + 1);
+          dayNum += 1;
+        }
+        return opts;
+      }
+    }
+    return ['Day 1', 'Day 2', 'Day 3', 'Day 4', 'Day 5'].map((d) => ({ value: d, label: d }));
+  })();
   const passSummaryLabel =
     live.ticketingMode === 'paid'
       ? `${currSymbol}${live.paidTicketPrice || 0} Paid Pass`
       : live.ticketingMode === 'free_then_paid'
         ? `Free Early Access → ${currSymbol}${live.paidTicketPrice || 0}`
         : 'Free Visitor Pass';
+
+  // WordPress-style Attachment Details (Image SEO) Editor Panel for Banner & Gallery Images
+  const renderAttachmentDetailsPanel = ({ allowClose = false } = {}) => {
+    if (!form) return null;
+    const isGalleryTarget =
+      selectedMediaTarget.type === 'gallery' &&
+      Array.isArray(form.gallery) &&
+      Boolean(form.gallery[selectedMediaTarget.index]);
+    const activeUrl = isGalleryTarget ? form.gallery[selectedMediaTarget.index] : form.banner;
+    const galleryMetaEntry = isGalleryTarget ? getGalleryMetaEntry(activeUrl) : null;
+
+    const currentAlt = isGalleryTarget ? galleryMetaEntry.alt : form.bannerAlt;
+    const currentTitle = isGalleryTarget ? galleryMetaEntry.title : form.bannerTitle;
+    const currentCaption = isGalleryTarget ? galleryMetaEntry.caption : form.bannerCaption;
+    const currentDescription = isGalleryTarget ? galleryMetaEntry.description : form.bannerDescription;
+    const widthPx = isGalleryTarget
+      ? galleryMetaEntry.width
+      : bannerNaturalDims.width || form.bannerWidth;
+    const heightPx = isGalleryTarget
+      ? galleryMetaEntry.height
+      : bannerNaturalDims.height || form.bannerHeight;
+    const fileName =
+      getFileNameFromUrl(activeUrl) ||
+      (isGalleryTarget ? `gallery-image-${selectedMediaTarget.index + 1}` : 'event-banner');
+
+    const handleFieldChange = (field, value) => {
+      if (isGalleryTarget) {
+        if (field === 'url') {
+          const oldUrl = activeUrl;
+          setForm((p) => {
+            if (!p) return p;
+            const nextGallery = [...p.gallery];
+            nextGallery[selectedMediaTarget.index] = value;
+            const nextMeta = (p.galleryMeta || []).map((m) =>
+              m && m.url === oldUrl ? { ...m, url: value } : m
+            );
+            return { ...p, gallery: nextGallery, galleryMeta: nextMeta };
+          });
+        } else {
+          updateGalleryMetaEntry(activeUrl, { [field]: value });
+        }
+      } else {
+        const keyMap = {
+          alt: 'bannerAlt',
+          title: 'bannerTitle',
+          caption: 'bannerCaption',
+          description: 'bannerDescription',
+          url: 'banner'
+        };
+        const formKey = keyMap[field];
+        if (formKey) {
+          setForm((p) => (p ? { ...p, [formKey]: value } : p));
+        }
+      }
+    };
+
+    return (
+      <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-2xs space-y-4">
+        {/* Header Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-100 pb-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-700 flex items-center gap-1.5">
+              <ImageIcon className="h-3.5 w-3.5 text-[#FF2E63]" />
+              Attachment Details (Image SEO)
+            </span>
+            <span className="rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+              {isGalleryTarget
+                ? `Gallery Photo #${selectedMediaTarget.index + 1}`
+                : 'Featured Banner Image'}
+            </span>
+            {isGalleryTarget && (
+              <button
+                type="button"
+                onClick={() => setSelectedMediaTarget({ type: 'banner', index: 0 })}
+                className="text-[11px] font-bold text-indigo-600 hover:underline cursor-pointer"
+              >
+                Switch to Featured Banner
+              </button>
+            )}
+          </div>
+          {allowClose && live.banner && (
+            <button
+              type="button"
+              onClick={() => setShowMediaInputs(false)}
+              className="text-zinc-400 hover:text-zinc-900 cursor-pointer"
+              title="Close Attachment Details"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+
+        {/* Top Attachment Summary Row (WordPress-style preview + metadata + Upload/Delete) */}
+        <div className="flex flex-col sm:flex-row items-start gap-4 pb-3 border-b border-zinc-100">
+          <div className="h-24 w-36 rounded-xl overflow-hidden border border-zinc-200 bg-zinc-100 shrink-0 flex items-center justify-center">
+            {activeUrl ? (
+              <img
+                src={activeUrl}
+                alt={currentAlt || currentTitle || live.title}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <ImageIcon className="h-7 w-7 text-zinc-300" />
+            )}
+          </div>
+          <div className="flex-1 min-w-0 space-y-1.5">
+            <p className="text-xs font-extrabold text-zinc-900 break-all">
+              {activeUrl ? fileName : 'No image selected yet'}
+            </p>
+            {activeUrl && widthPx && heightPx && (
+              <p className="text-[11px] text-zinc-500">
+                {widthPx} by {heightPx} pixels
+              </p>
+            )}
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              {!isGalleryTarget ? (
+                <button
+                  type="button"
+                  disabled={uploadingBanner}
+                  onClick={() => bannerInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer disabled:opacity-60"
+                >
+                  {uploadingBanner ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <UploadCloud className="h-3.5 w-3.5" />
+                  )}
+                  <span>
+                    {uploadingBanner
+                      ? 'Uploading...'
+                      : form.banner
+                        ? 'Upload / Replace Image'
+                        : 'Upload Banner Image'}
+                  </span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={uploadingGallery}
+                  onClick={() => galleryInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer disabled:opacity-60"
+                >
+                  {uploadingGallery ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <UploadCloud className="h-3.5 w-3.5" />
+                  )}
+                  <span>{uploadingGallery ? 'Uploading...' : 'Upload More Photos'}</span>
+                </button>
+              )}
+              {activeUrl && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isGalleryTarget) {
+                      const removedUrl = activeUrl;
+                      setForm((p) => ({
+                        ...p,
+                        gallery: p.gallery.filter((_, i) => i !== selectedMediaTarget.index),
+                        galleryMeta: (p.galleryMeta || []).filter((m) => m?.url !== removedUrl)
+                      }));
+                      setSelectedMediaTarget({ type: 'banner', index: 0 });
+                    } else {
+                      setForm((p) => ({
+                        ...p,
+                        banner: '',
+                        bannerAlt: '',
+                        bannerTitle: '',
+                        bannerCaption: '',
+                        bannerDescription: ''
+                      }));
+                      setBannerNaturalDims({ width: null, height: null });
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 px-2.5 py-1.5 text-[11px] font-bold text-rose-600 cursor-pointer"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  <span>Delete permanently</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* WordPress Attachment Details SEO Fields */}
+        <div className="space-y-3">
+          {/* Alt Text */}
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 items-start">
+            <label className="sm:col-span-3 sm:text-right sm:pt-1.5 text-[11px] font-bold text-zinc-600">
+              Alt Text
+            </label>
+            <div className="sm:col-span-9 space-y-1">
+              <textarea
+                rows={2}
+                value={currentAlt}
+                onChange={(e) => handleFieldChange('alt', e.target.value)}
+                placeholder="e.g. Global Tech Expo 2027 | Official Trade Exhibition Banner"
+                className="w-full rounded-lg border border-zinc-200 bg-zinc-50 focus:bg-white focus:border-[#FF2E63] px-3 py-1.5 text-xs text-zinc-900 outline-none"
+              />
+              <p className="text-[10px] text-zinc-500">
+                Describe the purpose of the image for search engines &amp; accessibility. Leave empty if purely decorative.
+              </p>
+            </div>
+          </div>
+
+          {/* Title */}
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 items-center">
+            <label className="sm:col-span-3 sm:text-right text-[11px] font-bold text-zinc-600">
+              Title
+            </label>
+            <div className="sm:col-span-9">
+              <input
+                type="text"
+                value={currentTitle}
+                onChange={(e) => handleFieldChange('title', e.target.value)}
+                placeholder="e.g. Global Tech Expo 2027 Official Exhibition Poster"
+                className="w-full rounded-lg border border-zinc-200 bg-zinc-50 focus:bg-white focus:border-[#FF2E63] px-3 py-1.5 text-xs text-zinc-900 outline-none"
+              />
+            </div>
+          </div>
+
+          {/* Image Caption */}
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 items-start">
+            <label className="sm:col-span-3 sm:text-right sm:pt-1.5 text-[11px] font-bold text-zinc-600">
+              Image Caption
+            </label>
+            <div className="sm:col-span-9">
+              <textarea
+                rows={2}
+                value={currentCaption}
+                onChange={(e) => handleFieldChange('caption', e.target.value)}
+                placeholder="e.g. Registration opens for Global Tech Expo 2027"
+                className="w-full rounded-lg border border-zinc-200 bg-zinc-50 focus:bg-white focus:border-[#FF2E63] px-3 py-1.5 text-xs text-zinc-900 outline-none"
+              />
+            </div>
+          </div>
+
+          {/* Description */}
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 items-start">
+            <label className="sm:col-span-3 sm:text-right sm:pt-1.5 text-[11px] font-bold text-zinc-600">
+              Description
+            </label>
+            <div className="sm:col-span-9">
+              <textarea
+                rows={2}
+                value={currentDescription}
+                onChange={(e) => handleFieldChange('description', e.target.value)}
+                placeholder="e.g. Global Tech Expo 2027: Dates, highlights, and venue details..."
+                className="w-full rounded-lg border border-zinc-200 bg-zinc-50 focus:bg-white focus:border-[#FF2E63] px-3 py-1.5 text-xs text-zinc-900 outline-none"
+              />
+            </div>
+          </div>
+
+          {/* File URL + Copy URL to clipboard */}
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 items-start">
+            <label className="sm:col-span-3 sm:text-right sm:pt-1.5 text-[11px] font-bold text-zinc-600">
+              File URL:
+            </label>
+            <div className="sm:col-span-9 space-y-2">
+              <input
+                type="url"
+                value={activeUrl || ''}
+                onChange={(e) => handleFieldChange('url', e.target.value)}
+                placeholder="Upload an image above to auto-fill File URL (or paste custom URL)"
+                className="w-full rounded-lg border border-zinc-200 bg-zinc-100/80 focus:bg-white focus:border-[#FF2E63] px-3 py-1.5 text-xs font-mono text-zinc-700 outline-none"
+              />
+              {activeUrl && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleCopyFileUrl(activeUrl)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-blue-300 bg-blue-50 hover:bg-blue-100 px-3 py-1 text-[11px] font-bold text-blue-700 cursor-pointer transition-colors"
+                  >
+                    {copiedFileUrl ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                    <span>{copiedFileUrl ? 'Copied to clipboard!' : 'Copy URL to clipboard'}</span>
+                  </button>
+                  <a
+                    href={activeUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-zinc-500 hover:text-zinc-900"
+                  >
+                    Open image <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="max-w-[1280px] mx-auto space-y-4 pb-20">
@@ -1484,44 +1988,62 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
                   {/* Event Banner & Gallery Showcase */}
                   <div className="space-y-3">
                     {live.banner ? (
-                      <div className="relative rounded-2xl overflow-hidden border border-zinc-200 bg-zinc-950 aspect-[16/9] max-h-[420px] w-full">
-                        <img
-                          src={live.banner}
-                          alt={live.bannerAlt || live.title}
-                          className={`h-full w-full object-cover transition-opacity ${uploadingBanner ? 'opacity-40' : ''}`}
-                        />
-                        {uploadingBanner && (
-                          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/40 text-white">
-                            <Loader2 className="h-7 w-7 animate-spin" />
-                            <span className="text-xs font-bold">Uploading new banner image...</span>
-                          </div>
+                      <figure className="space-y-1.5">
+                        <div className="relative rounded-2xl overflow-hidden border border-zinc-200 bg-zinc-950 aspect-[16/9] max-h-[420px] w-full">
+                          <img
+                            src={live.banner}
+                            alt={live.bannerAlt || live.title}
+                            title={live.bannerTitle || undefined}
+                            onLoad={(e) => {
+                              const nw = e.currentTarget.naturalWidth;
+                              const nh = e.currentTarget.naturalHeight;
+                              if (nw && nh) {
+                                setBannerNaturalDims({ width: nw, height: nh });
+                              }
+                            }}
+                            className={`h-full w-full object-cover transition-opacity ${uploadingBanner ? 'opacity-40' : ''}`}
+                          />
+                          {uploadingBanner && (
+                            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/40 text-white">
+                              <Loader2 className="h-7 w-7 animate-spin" />
+                              <span className="text-xs font-bold">Uploading new banner image...</span>
+                            </div>
+                          )}
+                          {canEditInline && (
+                            <div className="absolute top-3 right-3 flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={uploadingBanner}
+                                onClick={() => bannerInputRef.current?.click()}
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-[#FF2E63] hover:bg-[#e11d48] px-3.5 py-1.5 text-xs font-bold text-white shadow-md cursor-pointer disabled:opacity-60"
+                              >
+                                {uploadingBanner ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <UploadCloud className="h-3.5 w-3.5" />
+                                )}
+                                <span>{uploadingBanner ? 'Uploading...' : 'Upload New Image'}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedMediaTarget({ type: 'banner', index: 0 });
+                                  setShowMediaInputs((v) => !v);
+                                }}
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-black/75 hover:bg-black px-3 py-1.5 text-xs font-bold text-white backdrop-blur-xs cursor-pointer"
+                              >
+                                <SlidersHorizontal className="h-3.5 w-3.5" />
+                                <span>{showMediaInputs ? 'Close Image SEO' : 'Image SEO & Media'}</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                        {live.bannerCaption && (
+                          <figcaption className="text-xs text-zinc-500 px-1 italic">
+                            {live.bannerCaption}
+                          </figcaption>
                         )}
-                        {canEditInline && (
-                          <div className="absolute top-3 right-3 flex flex-wrap items-center gap-2">
-                            <button
-                              type="button"
-                              disabled={uploadingBanner}
-                              onClick={() => bannerInputRef.current?.click()}
-                              className="inline-flex items-center gap-1.5 rounded-xl bg-[#FF2E63] hover:bg-[#e11d48] px-3.5 py-1.5 text-xs font-bold text-white shadow-md cursor-pointer disabled:opacity-60"
-                            >
-                              {uploadingBanner ? (
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                              ) : (
-                                <UploadCloud className="h-3.5 w-3.5" />
-                              )}
-                              <span>{uploadingBanner ? 'Uploading...' : 'Upload New Image'}</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setShowMediaInputs((v) => !v)}
-                              className="inline-flex items-center gap-1.5 rounded-xl bg-black/75 hover:bg-black px-3 py-1.5 text-xs font-bold text-white backdrop-blur-xs cursor-pointer"
-                            >
-                              <SlidersHorizontal className="h-3.5 w-3.5" />
-                              <span>{showMediaInputs ? 'Close Media Bar' : 'Media Options'}</span>
-                            </button>
-                          </div>
-                        )}
-                      </div>
+                      </figure>
                     ) : canEditInline ? (
                       <div className="rounded-2xl border-2 border-dashed border-zinc-300 bg-zinc-50 p-8 text-center space-y-2.5">
                         <UploadCloud className="h-8 w-8 text-zinc-400 mx-auto" />
@@ -1543,72 +2065,11 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
                       </div>
                     ) : null}
 
-                    {/* Quick Inline Media Editor Strip (when editing) */}
+                    {/* Quick Inline WordPress-Style Image SEO + Promo Media Editor Strip */}
                     {canEditInline && (showMediaInputs || !live.banner) && (
-                      <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-4 space-y-3">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-extrabold uppercase tracking-wider text-amber-900">
-                            Banner &amp; Promo Media (Updates Live Above)
-                          </span>
-                          {live.banner && (
-                            <button
-                              type="button"
-                              onClick={() => setShowMediaInputs(false)}
-                              className="text-xs text-zinc-500 hover:text-zinc-900 cursor-pointer"
-                            >
-                              <X className="h-4 w-4" />
-                            </button>
-                          )}
-                        </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          <div>
-                            <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
-                              Event Banner Image
-                            </label>
-                            <div className="flex items-center gap-2">
-                              <button
-                                type="button"
-                                disabled={uploadingBanner}
-                                onClick={() => bannerInputRef.current?.click()}
-                                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 px-3 py-1.5 text-xs font-bold text-white cursor-pointer disabled:opacity-60"
-                              >
-                                {uploadingBanner ? (
-                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                ) : (
-                                  <UploadCloud className="h-3.5 w-3.5" />
-                                )}
-                                <span>
-                                  {uploadingBanner
-                                    ? 'Uploading...'
-                                    : form.banner
-                                      ? 'Replace Banner Image'
-                                      : 'Upload Banner Image'}
-                                </span>
-                              </button>
-                              {form.banner && (
-                                <button
-                                  type="button"
-                                  onClick={() => setForm((p) => ({ ...p, banner: '' }))}
-                                  className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 px-2.5 py-1.5 text-xs font-bold text-rose-600 cursor-pointer"
-                                  title="Remove banner image"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                          <div>
-                            <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
-                              Banner Alt Text
-                            </label>
-                            <input
-                              type="text"
-                              value={form.bannerAlt}
-                              onChange={(e) => setForm((p) => ({ ...p, bannerAlt: e.target.value }))}
-                              placeholder="Descriptive alt text"
-                              className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs text-zinc-900 outline-none focus:border-[#FF2E63]"
-                            />
-                          </div>
+                      <div className="rounded-xl border border-amber-200 bg-amber-50/40 p-3.5 space-y-3">
+                        {renderAttachmentDetailsPanel({ allowClose: true })}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                           <div>
                             <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
                               Promo Video URL (YouTube / Vimeo)
@@ -1672,32 +2133,76 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
                       </div>
                     )}
 
-                    {/* Gallery Strip */}
+                    {/* Gallery Strip (click any photo while editing to edit its SEO Attachment Details) */}
                     {((Array.isArray(live.gallery) && live.gallery.length > 0) || canEditInline) && (
                       <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-                        {(live.gallery || []).map((imgUrl, idx) => (
-                          <div
-                            key={`${imgUrl}-${idx}`}
-                            className="relative h-16 sm:h-20 rounded-xl overflow-hidden border border-zinc-200 bg-zinc-100 group"
-                          >
-                            <img src={imgUrl} alt={`Gallery ${idx + 1}`} className="h-full w-full object-cover" />
-                            {canEditInline && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setForm((p) => ({
-                                    ...p,
-                                    gallery: p.gallery.filter((_, i) => i !== idx)
-                                  }))
-                                }
-                                className="absolute top-1 right-1 h-5 w-5 rounded-full bg-rose-600 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-                                title="Remove gallery image"
-                              >
-                                <X className="h-3 w-3" />
-                              </button>
-                            )}
-                          </div>
-                        ))}
+                        {(live.gallery || []).map((imgUrl, idx) => {
+                          const isSelectedGallery =
+                            canEditInline &&
+                            showMediaInputs &&
+                            selectedMediaTarget.type === 'gallery' &&
+                            selectedMediaTarget.index === idx;
+                          const meta = Array.isArray(live.galleryMeta)
+                            ? live.galleryMeta.find((m) => m?.url === imgUrl)
+                            : null;
+                          return (
+                            <div
+                              key={`${imgUrl}-${idx}`}
+                              onClick={() => {
+                                if (!canEditInline) return;
+                                setSelectedMediaTarget({ type: 'gallery', index: idx });
+                                setShowMediaInputs(true);
+                              }}
+                              className={`relative h-16 sm:h-20 rounded-xl overflow-hidden border bg-zinc-100 group ${
+                                canEditInline ? 'cursor-pointer' : ''
+                              } ${
+                                isSelectedGallery
+                                  ? 'border-[#FF2E63] ring-2 ring-[#FF2E63]/30'
+                                  : 'border-zinc-200'
+                              }`}
+                              title={
+                                canEditInline
+                                  ? 'Click to edit Image SEO details (Alt, Title, Caption, Description)'
+                                  : undefined
+                              }
+                            >
+                              <img
+                                src={imgUrl}
+                                alt={meta?.alt || `Gallery ${idx + 1}`}
+                                title={meta?.title || undefined}
+                                className="h-full w-full object-cover"
+                              />
+                              {canEditInline && (
+                                <>
+                                  <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1.5 py-0.5 text-[9px] font-bold text-white opacity-0 group-hover:opacity-100 transition-opacity">
+                                    Edit SEO
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setForm((p) => ({
+                                        ...p,
+                                        gallery: p.gallery.filter((_, i) => i !== idx),
+                                        galleryMeta: (p.galleryMeta || []).filter((m) => m?.url !== imgUrl)
+                                      }));
+                                      if (
+                                        selectedMediaTarget.type === 'gallery' &&
+                                        selectedMediaTarget.index === idx
+                                      ) {
+                                        setSelectedMediaTarget({ type: 'banner', index: 0 });
+                                      }
+                                    }}
+                                    className="absolute top-1 right-1 h-5 w-5 rounded-full bg-rose-600 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                                    title="Remove gallery image"
+                                  >
+                                    <X className="h-3 w-3" />
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          );
+                        })}
                         {canEditInline && (
                           <button
                             type="button"
@@ -2251,35 +2756,78 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
                       <p className="text-xs text-zinc-400">No schedule items added yet.</p>
                     )}
                     {canEditInline && (
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
-                        <input
-                          type="text"
-                          value={newSchedule.name}
-                          onChange={(e) => setNewSchedule((p) => ({ ...p, name: e.target.value }))}
-                          placeholder="Session / Day title"
-                          className="rounded-lg border border-zinc-200 bg-zinc-50 focus:bg-white px-3 py-1.5 text-xs outline-none"
-                        />
-                        <input
-                          type="text"
-                          value={newSchedule.date}
-                          onChange={(e) => setNewSchedule((p) => ({ ...p, date: e.target.value }))}
-                          placeholder="Date / Time (e.g. Day 1, 10 AM)"
-                          className="rounded-lg border border-zinc-200 bg-zinc-50 focus:bg-white px-3 py-1.5 text-xs outline-none"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (!newSchedule.name.trim()) return;
-                            setForm((p) => ({
-                              ...p,
-                              schedules: [...p.schedules, { name: newSchedule.name.trim(), date: newSchedule.date.trim() }]
-                            }));
-                            setNewSchedule({ name: '', date: '' });
-                          }}
-                          className="inline-flex items-center justify-center gap-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
-                        >
-                          <Plus className="h-3.5 w-3.5" /> Add Schedule
-                        </button>
+                      <div className="space-y-2 pt-1">
+                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                          <input
+                            type="text"
+                            value={newSchedule.name}
+                            onChange={(e) => setNewSchedule((p) => ({ ...p, name: e.target.value }))}
+                            placeholder="Session / Day title"
+                            className="sm:col-span-4 rounded-lg border border-zinc-200 bg-zinc-50 focus:bg-white focus:border-[#FF2E63] px-3 py-1.5 text-xs outline-none"
+                          />
+                          <select
+                            value={newSchedule.dayOption}
+                            onChange={(e) =>
+                              setNewSchedule((p) => ({
+                                ...p,
+                                dayOption: e.target.value,
+                                ...(e.target.value !== '__custom__' ? { customDate: '' } : {})
+                              }))
+                            }
+                            className="sm:col-span-3 rounded-lg border border-zinc-200 bg-zinc-50 focus:bg-white focus:border-[#FF2E63] px-2.5 py-1.5 text-xs text-zinc-800 outline-none cursor-pointer"
+                          >
+                            <option value="">Select Day / Date</option>
+                            {eventScheduleDayOptions.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                            <option value="__custom__">Pick Custom Date...</option>
+                          </select>
+                          <select
+                            value={newSchedule.time}
+                            onChange={(e) => setNewSchedule((p) => ({ ...p, time: e.target.value }))}
+                            className="sm:col-span-3 rounded-lg border border-zinc-200 bg-zinc-50 focus:bg-white focus:border-[#FF2E63] px-2.5 py-1.5 text-xs text-zinc-800 outline-none cursor-pointer"
+                          >
+                            <option value="">Select Time (optional)</option>
+                            {SCHEDULE_TIME_OPTIONS.map((t) => (
+                              <option key={t} value={t}>
+                                {t}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!newSchedule.name.trim()) return;
+                              setForm((p) => ({
+                                ...p,
+                                schedules: [
+                                  ...p.schedules,
+                                  {
+                                    name: newSchedule.name.trim(),
+                                    date: buildScheduleDateText(newSchedule)
+                                  }
+                                ]
+                              }));
+                              setNewSchedule({ name: '', dayOption: '', customDate: '', time: '' });
+                            }}
+                            className="sm:col-span-2 inline-flex items-center justify-center gap-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
+                          >
+                            <Plus className="h-3.5 w-3.5" /> Add
+                          </button>
+                        </div>
+                        {newSchedule.dayOption === '__custom__' && (
+                          <div className="flex items-center gap-2">
+                            <span className="text-[11px] font-bold text-zinc-500">Custom Date:</span>
+                            <input
+                              type="date"
+                              value={newSchedule.customDate}
+                              onChange={(e) => setNewSchedule((p) => ({ ...p, customDate: e.target.value }))}
+                              className="rounded-lg border border-zinc-200 bg-zinc-50 focus:bg-white focus:border-[#FF2E63] px-2.5 py-1 text-xs outline-none"
+                            />
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -2757,60 +3305,11 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
                 </h3>
 
                 {canEditInline ? (
-                  <div className="space-y-4">
+                  <div className="space-y-5">
+                    {/* WordPress-Style Attachment Details (Image SEO) Editor */}
+                    {renderAttachmentDetailsPanel({ allowClose: false })}
+
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
-                          Event Banner Image
-                        </label>
-                        <div className="flex items-center gap-2">
-                          {form.banner && (
-                            <img
-                              src={form.banner}
-                              alt="Banner preview"
-                              className="h-9 w-14 rounded-lg object-cover border border-zinc-200 shrink-0"
-                            />
-                          )}
-                          <button
-                            type="button"
-                            disabled={uploadingBanner}
-                            onClick={() => bannerInputRef.current?.click()}
-                            className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 px-3 py-2 text-xs font-bold text-white cursor-pointer disabled:opacity-60"
-                          >
-                            {uploadingBanner ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : (
-                              <UploadCloud className="h-3.5 w-3.5" />
-                            )}
-                            <span>
-                              {uploadingBanner
-                                ? 'Uploading...'
-                                : form.banner
-                                  ? 'Replace Banner Image'
-                                  : 'Upload Banner Image'}
-                            </span>
-                          </button>
-                          {form.banner && (
-                            <button
-                              type="button"
-                              onClick={() => setForm((p) => ({ ...p, banner: '' }))}
-                              className="inline-flex items-center justify-center rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 p-2 text-rose-600 cursor-pointer"
-                              title="Remove banner image"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Banner Alt</label>
-                        <input
-                          type="text"
-                          value={form.bannerAlt}
-                          onChange={(e) => setForm((p) => ({ ...p, bannerAlt: e.target.value }))}
-                          className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs outline-none"
-                        />
-                      </div>
                       <div>
                         <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Promo Video URL</label>
                         <input
@@ -2867,11 +3366,11 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
                       </div>
                     </div>
 
-                    {/* Gallery Manager */}
+                    {/* Gallery Manager (click any image to edit its SEO details above) */}
                     <div className="space-y-2">
                       <div className="flex items-center justify-between gap-2">
                         <label className="block text-[10px] font-bold uppercase text-zinc-500">
-                          Gallery Images ({form.gallery.length})
+                          Gallery Images ({form.gallery.length}) — click any photo to edit SEO details above
                         </label>
                         <button
                           type="button"
@@ -2889,20 +3388,43 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
                       </div>
                       {form.gallery.length > 0 ? (
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
-                          {form.gallery.map((u, idx) => (
-                            <div key={idx} className="relative h-20 rounded-xl overflow-hidden border border-zinc-200">
-                              <img src={u} alt={`Gallery ${idx + 1}`} className="h-full w-full object-cover" />
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setForm((p) => ({ ...p, gallery: p.gallery.filter((_, i) => i !== idx) }))
-                                }
-                                className="absolute top-1 right-1 h-5 w-5 rounded-full bg-rose-600 text-white flex items-center justify-center cursor-pointer"
+                          {form.gallery.map((u, idx) => {
+                            const isSelected =
+                              selectedMediaTarget.type === 'gallery' && selectedMediaTarget.index === idx;
+                            return (
+                              <div
+                                key={idx}
+                                onClick={() => setSelectedMediaTarget({ type: 'gallery', index: idx })}
+                                className={`relative h-20 rounded-xl overflow-hidden border cursor-pointer group ${
+                                  isSelected
+                                    ? 'border-[#FF2E63] ring-2 ring-[#FF2E63]/30'
+                                    : 'border-zinc-200'
+                                }`}
                               >
-                                <X className="h-3 w-3" />
-                              </button>
-                            </div>
-                          ))}
+                                <img src={u} alt={`Gallery ${idx + 1}`} className="h-full w-full object-cover" />
+                                <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1.5 py-0.5 text-[9px] font-bold text-white">
+                                  {isSelected ? 'Editing SEO' : 'Edit SEO'}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setForm((p) => ({
+                                      ...p,
+                                      gallery: p.gallery.filter((_, i) => i !== idx),
+                                      galleryMeta: (p.galleryMeta || []).filter((m) => m?.url !== u)
+                                    }));
+                                    if (selectedMediaTarget.type === 'gallery' && selectedMediaTarget.index === idx) {
+                                      setSelectedMediaTarget({ type: 'banner', index: 0 });
+                                    }
+                                  }}
+                                  className="absolute top-1 right-1 h-5 w-5 rounded-full bg-rose-600 text-white flex items-center justify-center cursor-pointer"
+                                >
+                                  <X className="h-3 w-3" />
+                                </button>
+                              </div>
+                            );
+                          })}
                         </div>
                       ) : (
                         <div
