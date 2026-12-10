@@ -8,7 +8,7 @@
  * any field directly in place and toggle Live Frontend Preview before saving & syncing to WordPress.
  */
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import axios from 'axios';
@@ -250,11 +250,20 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
   const [form, setForm] = useState(null);
 
   // Add-item drafts inside Visual Editor
-  const [newGalleryUrl, setNewGalleryUrl] = useState('');
   const [newSchedule, setNewSchedule] = useState({ name: '', date: '' });
   const [newSponsor, setNewSponsor] = useState({ name: '', tier: 'Our Sponsors', link: '', logo: '' });
   const [newFaq, setNewFaq] = useState({ question: '', answer: '' });
   const [showMediaInputs, setShowMediaInputs] = useState(false);
+
+  // Direct file upload refs & states (Cloudinary via POST /api/upload)
+  const bannerInputRef = useRef(null);
+  const galleryInputRef = useRef(null);
+  const brochureInputRef = useRef(null);
+  const sponsorLogoInputRef = useRef(null);
+  const [uploadingBanner, setUploadingBanner] = useState(false);
+  const [uploadingGallery, setUploadingGallery] = useState(false);
+  const [uploadingBrochure, setUploadingBrochure] = useState(false);
+  const [uploadingSponsorLogo, setUploadingSponsorLogo] = useState(false);
 
   const [saving, setSaving] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
@@ -404,6 +413,126 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
     setIsEditing(false);
     setEditorMode('visual');
     setShowMediaInputs(false);
+  };
+
+  const uploadMediaFile = async (file) => {
+    if (!file) return null;
+    if (file.size > 10 * 1024 * 1024) {
+      throw new Error(`"${file.name}" exceeds the 10 MB file size limit.`);
+    }
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await axios.post(`${API_URL}/upload`, formData, {
+      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {}
+    });
+    if (!res.data?.success || !res.data?.url) {
+      throw new Error(res.data?.error || 'Upload failed.');
+    }
+    return res.data.url;
+  };
+
+  const handleBannerFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setToast({ type: 'error', message: 'Please select a valid image file (JPG, PNG, WEBP).' });
+      return;
+    }
+    setUploadingBanner(true);
+    try {
+      const url = await uploadMediaFile(file);
+      setForm((p) => (p ? { ...p, banner: url } : p));
+      setToast({
+        type: 'success',
+        message: 'Banner image uploaded! Click "Save Changes & Sync WP" to publish.'
+      });
+    } catch (err) {
+      setToast({
+        type: 'error',
+        message: err.response?.data?.error || err.message || 'Failed to upload banner image.'
+      });
+    } finally {
+      setUploadingBanner(false);
+    }
+  };
+
+  const handleGalleryFilesChange = async (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length === 0) return;
+    const validImages = files.filter((f) => f.type.startsWith('image/'));
+    if (validImages.length === 0) {
+      setToast({ type: 'error', message: 'Please select valid image files (JPG, PNG, WEBP).' });
+      return;
+    }
+    setUploadingGallery(true);
+    try {
+      const uploadedUrls = [];
+      for (const file of validImages) {
+        const url = await uploadMediaFile(file);
+        if (url) uploadedUrls.push(url);
+      }
+      if (uploadedUrls.length > 0) {
+        setForm((p) => (p ? { ...p, gallery: [...(p.gallery || []), ...uploadedUrls] } : p));
+        setToast({
+          type: 'success',
+          message: `${uploadedUrls.length} gallery image${uploadedUrls.length > 1 ? 's' : ''} uploaded! Click "Save Changes & Sync WP" to publish.`
+        });
+      }
+    } catch (err) {
+      setToast({
+        type: 'error',
+        message: err.response?.data?.error || err.message || 'Failed to upload gallery image(s).'
+      });
+    } finally {
+      setUploadingGallery(false);
+    }
+  };
+
+  const handleBrochureFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadingBrochure(true);
+    try {
+      const url = await uploadMediaFile(file);
+      setForm((p) => (p ? { ...p, brochurePdf: url } : p));
+      setToast({
+        type: 'success',
+        message: 'Brochure PDF uploaded! Click "Save Changes & Sync WP" to publish.'
+      });
+    } catch (err) {
+      setToast({
+        type: 'error',
+        message: err.response?.data?.error || err.message || 'Failed to upload brochure PDF.'
+      });
+    } finally {
+      setUploadingBrochure(false);
+    }
+  };
+
+  const handleSponsorLogoFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setToast({ type: 'error', message: 'Please select a valid logo image file.' });
+      return;
+    }
+    setUploadingSponsorLogo(true);
+    try {
+      const url = await uploadMediaFile(file);
+      setNewSponsor((p) => ({ ...p, logo: url }));
+      setToast({ type: 'success', message: 'Sponsor logo uploaded!' });
+    } catch (err) {
+      setToast({
+        type: 'error',
+        message: err.response?.data?.error || err.message || 'Failed to upload sponsor logo.'
+      });
+    } finally {
+      setUploadingSponsorLogo(false);
+    }
   };
 
   const handleSave = async (e) => {
@@ -941,6 +1070,36 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
         onSubmit={handleSave}
         className="rounded-3xl border border-zinc-200/80 bg-[#F8F9FA] p-4 sm:p-6 space-y-5 text-zinc-900"
       >
+        {/* Hidden direct file upload inputs */}
+        <input
+          ref={bannerInputRef}
+          type="file"
+          accept="image/*"
+          onChange={handleBannerFileChange}
+          className="hidden"
+        />
+        <input
+          ref={galleryInputRef}
+          type="file"
+          accept="image/*"
+          multiple
+          onChange={handleGalleryFilesChange}
+          className="hidden"
+        />
+        <input
+          ref={brochureInputRef}
+          type="file"
+          accept="application/pdf,.pdf"
+          onChange={handleBrochureFileChange}
+          className="hidden"
+        />
+        <input
+          ref={sponsorLogoInputRef}
+          type="file"
+          accept="image/*"
+          onChange={handleSponsorLogoFileChange}
+          className="hidden"
+        />
         {/* Frontend Breadcrumb Strip (matches client-dashboard/expo/[slug]) */}
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500 px-1">
           <div className="flex items-center gap-1.5 flex-wrap">
@@ -997,14 +1156,17 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
                 {canEditInline && (
                   <button
                     type="button"
-                    onClick={() => {
-                      setActiveTab('about');
-                      setShowMediaInputs((v) => !v);
-                    }}
-                    className="absolute inset-0 bg-black/55 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white text-[10px] font-bold gap-0.5 cursor-pointer"
+                    disabled={uploadingBanner}
+                    onClick={() => bannerInputRef.current?.click()}
+                    className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white text-[10px] font-bold gap-0.5 cursor-pointer disabled:opacity-80"
+                    title="Upload new banner image"
                   >
-                    <ImageIcon className="h-4 w-4" />
-                    <span>Edit Media</span>
+                    {uploadingBanner ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <UploadCloud className="h-4 w-4" />
+                    )}
+                    <span>{uploadingBanner ? 'Uploading...' : 'Upload'}</span>
                   </button>
                 )}
               </div>
@@ -1326,29 +1488,57 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
                         <img
                           src={live.banner}
                           alt={live.bannerAlt || live.title}
-                          className="h-full w-full object-cover"
+                          className={`h-full w-full object-cover transition-opacity ${uploadingBanner ? 'opacity-40' : ''}`}
                         />
+                        {uploadingBanner && (
+                          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/40 text-white">
+                            <Loader2 className="h-7 w-7 animate-spin" />
+                            <span className="text-xs font-bold">Uploading new banner image...</span>
+                          </div>
+                        )}
                         {canEditInline && (
-                          <button
-                            type="button"
-                            onClick={() => setShowMediaInputs((v) => !v)}
-                            className="absolute top-3 right-3 inline-flex items-center gap-1.5 rounded-xl bg-black/75 hover:bg-black px-3 py-1.5 text-xs font-bold text-white backdrop-blur-xs cursor-pointer"
-                          >
-                            <ImageIcon className="h-3.5 w-3.5" />
-                            <span>{showMediaInputs ? 'Close Media Bar' : 'Change Banner / Gallery'}</span>
-                          </button>
+                          <div className="absolute top-3 right-3 flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={uploadingBanner}
+                              onClick={() => bannerInputRef.current?.click()}
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-[#FF2E63] hover:bg-[#e11d48] px-3.5 py-1.5 text-xs font-bold text-white shadow-md cursor-pointer disabled:opacity-60"
+                            >
+                              {uploadingBanner ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <UploadCloud className="h-3.5 w-3.5" />
+                              )}
+                              <span>{uploadingBanner ? 'Uploading...' : 'Upload New Image'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setShowMediaInputs((v) => !v)}
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-black/75 hover:bg-black px-3 py-1.5 text-xs font-bold text-white backdrop-blur-xs cursor-pointer"
+                            >
+                              <SlidersHorizontal className="h-3.5 w-3.5" />
+                              <span>{showMediaInputs ? 'Close Media Bar' : 'Media Options'}</span>
+                            </button>
+                          </div>
                         )}
                       </div>
                     ) : canEditInline ? (
-                      <div className="rounded-2xl border-2 border-dashed border-zinc-300 bg-zinc-50 p-8 text-center space-y-2">
-                        <ImageIcon className="h-8 w-8 text-zinc-400 mx-auto" />
-                        <p className="text-xs font-bold text-zinc-700">No Event Banner Set</p>
+                      <div className="rounded-2xl border-2 border-dashed border-zinc-300 bg-zinc-50 p-8 text-center space-y-2.5">
+                        <UploadCloud className="h-8 w-8 text-zinc-400 mx-auto" />
+                        <p className="text-xs font-bold text-zinc-700">No Event Banner Uploaded</p>
+                        <p className="text-[11px] text-zinc-500">JPG, PNG, or WEBP up to 10 MB</p>
                         <button
                           type="button"
-                          onClick={() => setShowMediaInputs(true)}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 px-3.5 py-1.5 text-xs font-bold text-white cursor-pointer"
+                          disabled={uploadingBanner}
+                          onClick={() => bannerInputRef.current?.click()}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 px-4 py-2 text-xs font-bold text-white cursor-pointer disabled:opacity-60"
                         >
-                          <Plus className="h-3.5 w-3.5" /> Add Banner URL
+                          {uploadingBanner ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <UploadCloud className="h-3.5 w-3.5" />
+                          )}
+                          <span>{uploadingBanner ? 'Uploading...' : 'Upload Banner Image'}</span>
                         </button>
                       </div>
                     ) : null}
@@ -1373,15 +1563,39 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div>
                             <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
-                              Banner Image URL
+                              Event Banner Image
                             </label>
-                            <input
-                              type="url"
-                              value={form.banner}
-                              onChange={(e) => setForm((p) => ({ ...p, banner: e.target.value }))}
-                              placeholder="https://res.cloudinary.com/..."
-                              className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs text-zinc-900 outline-none focus:border-[#FF2E63]"
-                            />
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={uploadingBanner}
+                                onClick={() => bannerInputRef.current?.click()}
+                                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 px-3 py-1.5 text-xs font-bold text-white cursor-pointer disabled:opacity-60"
+                              >
+                                {uploadingBanner ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <UploadCloud className="h-3.5 w-3.5" />
+                                )}
+                                <span>
+                                  {uploadingBanner
+                                    ? 'Uploading...'
+                                    : form.banner
+                                      ? 'Replace Banner Image'
+                                      : 'Upload Banner Image'}
+                                </span>
+                              </button>
+                              {form.banner && (
+                                <button
+                                  type="button"
+                                  onClick={() => setForm((p) => ({ ...p, banner: '' }))}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 px-2.5 py-1.5 text-xs font-bold text-rose-600 cursor-pointer"
+                                  title="Remove banner image"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                            </div>
                           </div>
                           <div>
                             <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
@@ -1409,24 +1623,59 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
                           </div>
                           <div>
                             <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
-                              Brochure PDF URL
+                              Brochure PDF
                             </label>
-                            <input
-                              type="url"
-                              value={form.brochurePdf}
-                              onChange={(e) => setForm((p) => ({ ...p, brochurePdf: e.target.value }))}
-                              placeholder="https://..."
-                              className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs text-zinc-900 outline-none focus:border-[#FF2E63]"
-                            />
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={uploadingBrochure}
+                                onClick={() => brochureInputRef.current?.click()}
+                                className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 px-3 py-1.5 text-xs font-bold text-zinc-800 cursor-pointer disabled:opacity-60"
+                              >
+                                {uploadingBrochure ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <UploadCloud className="h-3.5 w-3.5 text-[#FF2E63]" />
+                                )}
+                                <span>
+                                  {uploadingBrochure
+                                    ? 'Uploading PDF...'
+                                    : form.brochurePdf
+                                      ? 'Replace Brochure PDF'
+                                      : 'Upload Brochure PDF'}
+                                </span>
+                              </button>
+                              {form.brochurePdf && (
+                                <>
+                                  <a
+                                    href={form.brochurePdf}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 px-2.5 py-1.5 text-xs font-bold text-indigo-600"
+                                    title="View uploaded PDF"
+                                  >
+                                    <ExternalLink className="h-3.5 w-3.5" />
+                                  </a>
+                                  <button
+                                    type="button"
+                                    onClick={() => setForm((p) => ({ ...p, brochurePdf: '' }))}
+                                    className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 px-2 py-1.5 text-xs font-bold text-rose-600 cursor-pointer"
+                                    title="Remove brochure PDF"
+                                  >
+                                    <X className="h-3.5 w-3.5" />
+                                  </button>
+                                </>
+                              )}
+                            </div>
                           </div>
                         </div>
                       </div>
                     )}
 
                     {/* Gallery Strip */}
-                    {Array.isArray(live.gallery) && live.gallery.length > 0 && (
+                    {((Array.isArray(live.gallery) && live.gallery.length > 0) || canEditInline) && (
                       <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-                        {live.gallery.map((imgUrl, idx) => (
+                        {(live.gallery || []).map((imgUrl, idx) => (
                           <div
                             key={`${imgUrl}-${idx}`}
                             className="relative h-16 sm:h-20 rounded-xl overflow-hidden border border-zinc-200 bg-zinc-100 group"
@@ -1449,6 +1698,21 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
                             )}
                           </div>
                         ))}
+                        {canEditInline && (
+                          <button
+                            type="button"
+                            disabled={uploadingGallery}
+                            onClick={() => galleryInputRef.current?.click()}
+                            className="h-16 sm:h-20 rounded-xl border-2 border-dashed border-zinc-300 bg-zinc-50 hover:border-[#FF2E63] hover:bg-rose-50/40 flex flex-col items-center justify-center gap-1 text-[10px] font-bold text-zinc-600 hover:text-[#FF2E63] transition-colors cursor-pointer disabled:opacity-60"
+                          >
+                            {uploadingGallery ? (
+                              <Loader2 className="h-4 w-4 animate-spin text-[#FF2E63]" />
+                            ) : (
+                              <UploadCloud className="h-4 w-4" />
+                            )}
+                            <span>{uploadingGallery ? 'Uploading...' : 'Add Photos'}</span>
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -2088,13 +2352,43 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
                           placeholder="Tier"
                           className="rounded-lg border border-zinc-200 bg-zinc-50 focus:bg-white px-2.5 py-1.5 text-xs outline-none"
                         />
-                        <input
-                          type="url"
-                          value={newSponsor.logo}
-                          onChange={(e) => setNewSponsor((p) => ({ ...p, logo: e.target.value }))}
-                          placeholder="Logo URL (optional)"
-                          className="rounded-lg border border-zinc-200 bg-zinc-50 focus:bg-white px-2.5 py-1.5 text-xs outline-none"
-                        />
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={uploadingSponsorLogo}
+                            onClick={() => sponsorLogoInputRef.current?.click()}
+                            className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-700 cursor-pointer disabled:opacity-60"
+                          >
+                            {uploadingSponsorLogo ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : newSponsor.logo ? (
+                              <img
+                                src={newSponsor.logo}
+                                alt="Logo"
+                                className="h-4 w-4 rounded object-contain"
+                              />
+                            ) : (
+                              <UploadCloud className="h-3.5 w-3.5 text-[#FF2E63]" />
+                            )}
+                            <span>
+                              {uploadingSponsorLogo
+                                ? 'Uploading...'
+                                : newSponsor.logo
+                                  ? 'Change Logo'
+                                  : 'Upload Logo'}
+                            </span>
+                          </button>
+                          {newSponsor.logo && (
+                            <button
+                              type="button"
+                              onClick={() => setNewSponsor((p) => ({ ...p, logo: '' }))}
+                              className="rounded-lg border border-rose-200 bg-white p-1.5 text-rose-500 hover:text-rose-700 cursor-pointer"
+                              title="Clear logo"
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
                         <button
                           type="button"
                           onClick={() => {
@@ -2466,13 +2760,47 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
                   <div className="space-y-4">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Banner URL</label>
-                        <input
-                          type="url"
-                          value={form.banner}
-                          onChange={(e) => setForm((p) => ({ ...p, banner: e.target.value }))}
-                          className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs outline-none"
-                        />
+                        <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
+                          Event Banner Image
+                        </label>
+                        <div className="flex items-center gap-2">
+                          {form.banner && (
+                            <img
+                              src={form.banner}
+                              alt="Banner preview"
+                              className="h-9 w-14 rounded-lg object-cover border border-zinc-200 shrink-0"
+                            />
+                          )}
+                          <button
+                            type="button"
+                            disabled={uploadingBanner}
+                            onClick={() => bannerInputRef.current?.click()}
+                            className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 px-3 py-2 text-xs font-bold text-white cursor-pointer disabled:opacity-60"
+                          >
+                            {uploadingBanner ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <UploadCloud className="h-3.5 w-3.5" />
+                            )}
+                            <span>
+                              {uploadingBanner
+                                ? 'Uploading...'
+                                : form.banner
+                                  ? 'Replace Banner Image'
+                                  : 'Upload Banner Image'}
+                            </span>
+                          </button>
+                          {form.banner && (
+                            <button
+                              type="button"
+                              onClick={() => setForm((p) => ({ ...p, banner: '' }))}
+                              className="inline-flex items-center justify-center rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 p-2 text-rose-600 cursor-pointer"
+                              title="Remove banner image"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </div>
                       <div>
                         <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Banner Alt</label>
@@ -2493,42 +2821,73 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
                         />
                       </div>
                       <div>
-                        <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Brochure PDF URL</label>
-                        <input
-                          type="url"
-                          value={form.brochurePdf}
-                          onChange={(e) => setForm((p) => ({ ...p, brochurePdf: e.target.value }))}
-                          className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs outline-none"
-                        />
+                        <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Brochure PDF</label>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={uploadingBrochure}
+                            onClick={() => brochureInputRef.current?.click()}
+                            className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 px-3 py-2 text-xs font-bold text-zinc-800 cursor-pointer disabled:opacity-60"
+                          >
+                            {uploadingBrochure ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <UploadCloud className="h-3.5 w-3.5 text-[#FF2E63]" />
+                            )}
+                            <span>
+                              {uploadingBrochure
+                                ? 'Uploading PDF...'
+                                : form.brochurePdf
+                                  ? 'Replace Brochure PDF'
+                                  : 'Upload Brochure PDF'}
+                            </span>
+                          </button>
+                          {form.brochurePdf && (
+                            <>
+                              <a
+                                href={form.brochurePdf}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center justify-center rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 p-2 text-indigo-600"
+                                title="Open Brochure PDF"
+                              >
+                                <ExternalLink className="h-3.5 w-3.5" />
+                              </a>
+                              <button
+                                type="button"
+                                onClick={() => setForm((p) => ({ ...p, brochurePdf: '' }))}
+                                className="inline-flex items-center justify-center rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 p-2 text-rose-600 cursor-pointer"
+                                title="Remove Brochure PDF"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </>
+                          )}
+                        </div>
                       </div>
                     </div>
 
                     {/* Gallery Manager */}
                     <div className="space-y-2">
-                      <label className="block text-[10px] font-bold uppercase text-zinc-500">
-                        Gallery Images ({form.gallery.length})
-                      </label>
-                      <div className="flex gap-2">
-                        <input
-                          type="url"
-                          value={newGalleryUrl}
-                          onChange={(e) => setNewGalleryUrl(e.target.value)}
-                          placeholder="Paste gallery image URL and click Add..."
-                          className="flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs outline-none"
-                        />
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="block text-[10px] font-bold uppercase text-zinc-500">
+                          Gallery Images ({form.gallery.length})
+                        </label>
                         <button
                           type="button"
-                          onClick={() => {
-                            if (!newGalleryUrl.trim()) return;
-                            setForm((p) => ({ ...p, gallery: [...p.gallery, newGalleryUrl.trim()] }));
-                            setNewGalleryUrl('');
-                          }}
-                          className="inline-flex items-center gap-1 rounded-xl bg-zinc-900 px-4 py-2 text-xs font-bold text-white cursor-pointer"
+                          disabled={uploadingGallery}
+                          onClick={() => galleryInputRef.current?.click()}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 px-3.5 py-2 text-xs font-bold text-white cursor-pointer disabled:opacity-60"
                         >
-                          <Plus className="h-3.5 w-3.5" /> Add
+                          {uploadingGallery ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <UploadCloud className="h-3.5 w-3.5" />
+                          )}
+                          <span>{uploadingGallery ? 'Uploading...' : 'Upload Gallery Images'}</span>
                         </button>
                       </div>
-                      {form.gallery.length > 0 && (
+                      {form.gallery.length > 0 ? (
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
                           {form.gallery.map((u, idx) => (
                             <div key={idx} className="relative h-20 rounded-xl overflow-hidden border border-zinc-200">
@@ -2544,6 +2903,16 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
                               </button>
                             </div>
                           ))}
+                        </div>
+                      ) : (
+                        <div
+                          onClick={() => !uploadingGallery && galleryInputRef.current?.click()}
+                          className="rounded-xl border-2 border-dashed border-zinc-200 bg-zinc-50 hover:border-[#FF2E63] p-5 text-center cursor-pointer transition-colors"
+                        >
+                          <UploadCloud className="h-6 w-6 text-zinc-400 mx-auto mb-1" />
+                          <p className="text-xs font-semibold text-zinc-600">
+                            Click to upload one or more event gallery images
+                          </p>
                         </div>
                       )}
                     </div>
