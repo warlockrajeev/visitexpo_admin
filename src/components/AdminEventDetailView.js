@@ -499,12 +499,15 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
     setShowMediaInputs(false);
   };
 
-  const uploadMediaFile = async (file) => {
+  const uploadMediaFile = async (file, seoName = '') => {
     if (!file) return null;
     if (file.size > 10 * 1024 * 1024) {
       throw new Error(`"${file.name}" exceeds the 10 MB file size limit.`);
     }
     const formData = new FormData();
+    if (seoName && String(seoName).trim()) {
+      formData.append('seoName', String(seoName).trim());
+    }
     formData.append('file', file);
     const res = await axios.post(`${API_URL}/upload`, formData, {
       headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {}
@@ -579,7 +582,8 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
     }
     setUploadingBanner(true);
     try {
-      const uploaded = await uploadMediaFile(file);
+      const seoBase = form?.slug || event?.slug || form?.title || event?.title || '';
+      const uploaded = await uploadMediaFile(file, seoBase);
       const defaultTitle = file.name.replace(/\.[^/.]+$/, '');
       setForm((p) =>
         p
@@ -620,9 +624,11 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
     }
     setUploadingGallery(true);
     try {
+      const seoBase = form?.slug || event?.slug || form?.title || event?.title || '';
+      const gallerySeoName = seoBase ? `${seoBase}-gallery` : '';
       const uploadedItems = [];
       for (const file of validImages) {
-        const uploaded = await uploadMediaFile(file);
+        const uploaded = await uploadMediaFile(file, gallerySeoName);
         if (uploaded?.url) {
           uploadedItems.push({
             url: uploaded.url,
@@ -666,7 +672,9 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
     if (!file) return;
     setUploadingBrochure(true);
     try {
-      const uploaded = await uploadMediaFile(file);
+      const seoBase = form?.slug || event?.slug || form?.title || event?.title || '';
+      const brochureSeoName = seoBase ? `${seoBase}-brochure` : '';
+      const uploaded = await uploadMediaFile(file, brochureSeoName);
       setForm((p) => (p ? { ...p, brochurePdf: uploaded.url } : p));
       setToast({
         type: 'success',
@@ -692,7 +700,9 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
     }
     setUploadingSponsorLogo(true);
     try {
-      const uploaded = await uploadMediaFile(file);
+      const sponsorSeoBase = newSponsor?.name?.trim() || form?.slug || event?.slug || form?.title || event?.title || '';
+      const sponsorSeoName = sponsorSeoBase ? `${sponsorSeoBase}-sponsor` : '';
+      const uploaded = await uploadMediaFile(file, sponsorSeoName);
       setNewSponsor((p) => ({ ...p, logo: uploaded.url }));
       setToast({ type: 'success', message: 'Sponsor logo uploaded!' });
     } catch (err) {
