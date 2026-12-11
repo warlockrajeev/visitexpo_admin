@@ -148,13 +148,18 @@ export default function AdminLayout({ children }) {
     return null;
   }
 
+  const approvalPendingCount =
+    (pendingCounts.pendingExhibitors || 0) +
+    (pendingCounts.pendingClaims || 0) +
+    (pendingCounts.pendingEvents || 0);
+
   const navigation = [
     { name: 'Overview', href: '/', icon: ShieldAlert, permission: 'dashboard.view' },
     {
       name: 'Approval System',
       href: '/moderation',
       icon: CheckCircle2,
-      badge: pendingCounts.totalPending > 0 ? `${pendingCounts.totalPending} Pending` : null,
+      badge: approvalPendingCount > 0 ? `${approvalPendingCount} Pending` : null,
       badgeColor: 'bg-amber-500 text-white animate-pulse',
       permission: 'moderation.view'
     },
