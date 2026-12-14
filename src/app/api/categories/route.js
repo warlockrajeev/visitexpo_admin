@@ -178,6 +178,12 @@ function inferCategory(title = '', desc = '') {
   return 'Trade & Industry';
 }
 
+const SERVER_API_URL = (
+  process.env.NEXT_PUBLIC_API_URL ||
+  process.env.API_URL ||
+  (process.env.NODE_ENV === 'production' ? 'https://api.visitexpo.in/api' : 'http://localhost:5000/api')
+).replace(/\/$/, '');
+
 let cachedData = null;
 let cacheTime = 0;
 const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
@@ -185,6 +191,7 @@ const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 export async function GET(request) {
   const url = new URL(request?.url || 'http://localhost:3001/api/categories');
   const forceRefresh = url.searchParams.get('refresh') === 'true' || url.searchParams.has('t');
+  const authHeader = request?.headers?.get('authorization') || '';
 
   const now = Date.now();
   if (!forceRefresh && cachedData && now - cacheTime < CACHE_TTL) {
@@ -193,8 +200,9 @@ export async function GET(request) {
 
   // 0. Primary: Direct fetch from fast Express admin/categories endpoint
   try {
-    const adminRes = await fetch('http://localhost:5000/api/admin/categories', {
-      cache: 'no-store'
+    const adminRes = await fetch(`${SERVER_API_URL}/admin/categories`, {
+      cache: 'no-store',
+      headers: authHeader ? { Authorization: authHeader } : {}
     });
     if (adminRes.ok) {
       const adminJson = await adminRes.json();
@@ -210,9 +218,9 @@ export async function GET(request) {
 
   let events = [];
 
-  // 1. Fetch from unified events directory endpoint on Express port 5000
+  // 1. Fetch from unified events directory endpoint on Express backend
   try {
-    const dirRes = await fetch('http://localhost:5000/api/events/all-directory', {
+    const dirRes = await fetch(`${SERVER_API_URL}/events/all-directory`, {
       cache: 'no-store'
     });
     if (dirRes.ok) {
@@ -308,9 +316,13 @@ export async function DELETE(request) {
     cachedData = null;
     cacheTime = 0;
 
-    const res = await fetch(`http://localhost:5000/api/admin/categories/${encodeURIComponent(identifier)}`, {
+    const authHeader = request.headers.get('authorization') || '';
+    const res = await fetch(`${SERVER_API_URL}/admin/categories/${encodeURIComponent(identifier)}`, {
       method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' }
+      headers: {
+        'Content-Type': 'application/json',
+        ...(authHeader ? { Authorization: authHeader } : {})
+      }
     });
 
     const data = await res.json();

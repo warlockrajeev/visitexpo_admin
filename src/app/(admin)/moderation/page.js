@@ -36,7 +36,9 @@ import {
   Building,
   Send,
   Trash2,
-  CheckCheck
+  CheckCheck,
+  Archive,
+  ArchiveRestore
 } from 'lucide-react';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
@@ -44,7 +46,7 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
 export default function ModerationPage() {
   const router = useRouter();
   const { accessToken, loading: authLoading } = useAuth();
-  const [activeTab, setActiveTab] = useState('exhibitors'); // exhibitors, claims, events
+  const [activeTab, setActiveTab] = useState('exhibitors'); // exhibitors, claims, events, archived
 
   // Data States
   const [pendingExhibitors, setPendingExhibitors] = useState([]);
@@ -53,6 +55,10 @@ export default function ModerationPage() {
   const [claimHistory, setClaimHistory] = useState([]);
   const [exhibitorHistory, setExhibitorHistory] = useState([]);
   const [eventHistory, setEventHistory] = useState([]);
+  const [archivedExhibitors, setArchivedExhibitors] = useState([]);
+  const [archivedClaims, setArchivedClaims] = useState([]);
+  const [archivedEvents, setArchivedEvents] = useState([]);
+  const [archiveTypeFilter, setArchiveTypeFilter] = useState('all'); // all, exhibitors, claims, events
   const [loading, setLoading] = useState(true);
   const [actionLoadingId, setActionLoadingId] = useState('');
   const [message, setMessage] = useState({ type: '', text: '' });
@@ -65,11 +71,18 @@ export default function ModerationPage() {
   const [eventRejectionRequest, setEventRejectionRequest] = useState(null);
   const [eventRejectionReason, setEventRejectionReason] = useState('');
 
-  // Pagination States for History
+  // Pagination States for History & Archive
   const [exhibitorHistoryPage, setExhibitorHistoryPage] = useState(1);
   const [claimHistoryPage, setClaimHistoryPage] = useState(1);
   const [eventHistoryPage, setEventHistoryPage] = useState(1);
+  const [archivedPage, setArchivedPage] = useState(1);
   const itemsPerPage = 8;
+
+  const notifySidebarCountersRefresh = () => {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('visitexpo-moderation-updated'));
+    }
+  };
 
   // Email Notification Modal State
   const [notificationModal, setNotificationModal] = useState({
@@ -140,13 +153,14 @@ export default function ModerationPage() {
         headers: { Authorization: `Bearer ${accessToken}` },
         timeout: 15000
       };
-      const [exRes, claimRes, historyRes, exHistRes, eventRes, eventHistRes] = await Promise.allSettled([
+      const [exRes, claimRes, historyRes, exHistRes, eventRes, eventHistRes, archivedRes] = await Promise.allSettled([
         axios.get(`${API_URL}/admin/pending-exhibitors`, config),
         axios.get(`${API_URL}/admin/pending-claims`, config),
         axios.get(`${API_URL}/admin/claim-history`, config),
         axios.get(`${API_URL}/admin/exhibitor-history`, config),
         axios.get(`${API_URL}/admin/pending-events`, config),
-        axios.get(`${API_URL}/admin/event-history`, config)
+        axios.get(`${API_URL}/admin/event-history`, config),
+        axios.get(`${API_URL}/admin/moderation/archived`, config)
       ]);
 
       const extractList = (settled) =>
@@ -170,7 +184,20 @@ export default function ModerationPage() {
       applyResult(eventRes, 'pendingEvents', setPendingEvents);
       applyResult(eventHistRes, 'eventHistory', setEventHistory);
 
-      const results = [exRes, claimRes, historyRes, exHistRes, eventRes, eventHistRes];
+      if (archivedRes.status === 'fulfilled' && archivedRes.value?.data?.success) {
+        const archivedPayload = archivedRes.value.data.data || {};
+        const archEx = Array.isArray(archivedPayload.exhibitors) ? archivedPayload.exhibitors : [];
+        const archCl = Array.isArray(archivedPayload.claims) ? archivedPayload.claims : [];
+        const archEv = Array.isArray(archivedPayload.events) ? archivedPayload.events : [];
+        freshData.archivedExhibitors = archEx;
+        freshData.archivedClaims = archCl;
+        freshData.archivedEvents = archEv;
+        setArchivedExhibitors(archEx);
+        setArchivedClaims(archCl);
+        setArchivedEvents(archEv);
+      }
+
+      const results = [exRes, claimRes, historyRes, exHistRes, eventRes, eventHistRes, archivedRes];
       const failedCount = results.filter((r) => r.status === 'rejected').length;
       if (failedCount === results.length) {
         setMessage({
@@ -214,6 +241,9 @@ export default function ModerationPage() {
             if (Array.isArray(parsed.exhibitorHistory)) setExhibitorHistory(parsed.exhibitorHistory);
             if (Array.isArray(parsed.pendingEvents)) setPendingEvents(parsed.pendingEvents);
             if (Array.isArray(parsed.eventHistory)) setEventHistory(parsed.eventHistory);
+            if (Array.isArray(parsed.archivedExhibitors)) setArchivedExhibitors(parsed.archivedExhibitors);
+            if (Array.isArray(parsed.archivedClaims)) setArchivedClaims(parsed.archivedClaims);
+            if (Array.isArray(parsed.archivedEvents)) setArchivedEvents(parsed.archivedEvents);
             setLoading(false);
             hasCachedQueue = true;
           }
@@ -236,7 +266,97 @@ export default function ModerationPage() {
     setExhibitorHistoryPage(1);
     setClaimHistoryPage(1);
     setEventHistoryPage(1);
-  }, [searchTerm]);
+    setArchivedPage(1);
+  }, [searchTerm, archiveTypeFilter]);
+
+  // Archive or Restore any moderation request (Exhibitor, Event Claim, or Event Submission)
+  const handleArchiveToggle = async (type, id, archived = true, label = 'request') => {
+    if (archived) {
+      const confirmed = await showSweetConfirm({
+        title: `Archive this ${label}?`,
+        text: `It will be moved to the Archived tab and hidden from the active queue. You can restore it anytime.`,
+        confirmButtonText: 'Archive',
+        cancelButtonText: 'Cancel',
+        isDanger: false
+      });
+      if (!confirmed) return false;
+    }
+
+    setActionLoadingId(id);
+    setMessage({ type: '', text: '' });
+    try {
+      const res = await axios.put(
+        `${API_URL}/admin/moderation/${type}/${id}/archive`,
+        { archived },
+        { headers: { Authorization: `Bearer ${accessToken}` } }
+      );
+      if (res.data?.success) {
+        setMessage({
+          type: 'success',
+          text: res.data.message || (archived ? 'Request archived successfully.' : 'Request restored from archive.')
+        });
+        setSelectedEventIds((prev) => prev.filter((item) => item !== id));
+        await fetchModerationData(true);
+        notifySidebarCountersRefresh();
+        return true;
+      }
+    } catch (err) {
+      console.error('Archive toggle error:', err);
+      setMessage({
+        type: 'error',
+        text: err.response?.data?.error || `Failed to ${archived ? 'archive' : 'restore'} request.`
+      });
+    } finally {
+      setActionLoadingId('');
+    }
+    return false;
+  };
+
+  // Bulk Archive Event Submissions
+  const handleBulkArchiveEvents = async (idsOverride = null) => {
+    const ids = idsOverride || selectedEventIds;
+    if (!ids || ids.length === 0) {
+      setMessage({ type: 'error', text: 'Please select at least one event first.' });
+      return false;
+    }
+    const confirmed = await showSweetConfirm({
+      title: `Archive ${ids.length} event${ids.length > 1 ? 's' : ''}?`,
+      text: `Selected event submission${ids.length > 1 ? 's' : ''} will be moved to the Archived tab. You can restore them anytime.`,
+      confirmButtonText: `Archive ${ids.length}`,
+      cancelButtonText: 'Cancel',
+      isDanger: false
+    });
+    if (!confirmed) return false;
+
+    setBulkActionLoading(true);
+    setMessage({ type: '', text: '' });
+    try {
+      const res = await axios.post(
+        `${API_URL}/admin/events/bulk-archive`,
+        { eventIds: ids, archived: true },
+        { headers: { Authorization: `Bearer ${accessToken}` } }
+      );
+      if (res.data?.success) {
+        setMessage({
+          type: 'success',
+          text: res.data.message || `Archived ${ids.length} event request(s).`
+        });
+        setSelectedEventIds([]);
+        await fetchModerationData(true);
+        notifySidebarCountersRefresh();
+        return true;
+      }
+    } catch (err) {
+      console.error('Bulk archive error:', err);
+      setMessage({
+        type: 'error',
+        text: err.response?.data?.error || 'Failed to bulk archive selected events.'
+      });
+    } finally {
+      setBulkActionLoading(false);
+    }
+    return false;
+  };
 
   // Handle Exhibitor Action (Approve / Reject)
   const handleExhibitorAction = async (exhibitorId, status) => {
@@ -255,6 +375,7 @@ export default function ModerationPage() {
       if (res.data && res.data.success) {
         setMessage({ type: 'success', text: `Exhibitor request set to ${status}!` });
         await fetchModerationData();
+        notifySidebarCountersRefresh();
         return true;
       }
     } catch (err) {
@@ -280,6 +401,7 @@ export default function ModerationPage() {
       if (res.data && res.data.success) {
         setMessage({ type: 'success', text: res.data.message });
         await fetchModerationData();
+        notifySidebarCountersRefresh();
         return true;
       }
     } catch (err) {
@@ -314,6 +436,7 @@ export default function ModerationPage() {
       if (res.data && res.data.success) {
         setMessage({ type: 'success', text: `Event onboarding request set to ${action}d successfully!` });
         await fetchModerationData();
+        notifySidebarCountersRefresh();
         return true;
       }
     } catch (err) {
@@ -372,6 +495,7 @@ export default function ModerationPage() {
         });
         setSelectedEventIds([]);
         await fetchModerationData();
+        notifySidebarCountersRefresh();
         return true;
       }
     } catch (err) {
@@ -392,6 +516,7 @@ export default function ModerationPage() {
         });
         setSelectedEventIds([]);
         await fetchModerationData();
+        notifySidebarCountersRefresh();
         return true;
       } catch (fallbackErr) {
         setMessage({
@@ -434,6 +559,8 @@ export default function ModerationPage() {
       handleBulkEventAction('approve');
     } else if (val === 'reject_selected') {
       handleBulkEventAction('reject');
+    } else if (val === 'archive_selected') {
+      handleBulkArchiveEvents();
     }
   };
 
@@ -480,6 +607,9 @@ export default function ModerationPage() {
       // Update local states immediately
       setPendingEvents((prev) => prev.filter((e) => (e._id || e.id) !== (eventToDelete._id || eventToDelete.id)));
       setEventHistory((prev) => prev.filter((e) => (e._id || e.id) !== (eventToDelete._id || eventToDelete.id)));
+      setArchivedEvents((prev) => prev.filter((e) => (e._id || e.id) !== (eventToDelete._id || eventToDelete.id)));
+      setArchivedClaims((prev) => prev.filter((e) => (e._id || e.id) !== (eventToDelete._id || eventToDelete.id)));
+      notifySidebarCountersRefresh();
 
       setMessage({
         type: 'success',
@@ -519,41 +649,100 @@ export default function ModerationPage() {
     }
   };
 
-  const filteredExhibitors = pendingExhibitors.filter(ex =>
-    ex.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    ex.contactEmail.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (ex.event?.title && ex.event.title.toLowerCase().includes(searchTerm.toLowerCase()))
-  );
+  const normalizedSearch = searchTerm.trim().toLowerCase();
 
-  const filteredClaims = pendingClaims.filter(cl =>
-    cl.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (cl.claimedBy?.name && cl.claimedBy.name.toLowerCase().includes(searchTerm.toLowerCase())) ||
-    (cl.claimedBy?.email && cl.claimedBy.email.toLowerCase().includes(searchTerm.toLowerCase()))
-  );
+  const matchesSearchFields = (...fields) => {
+    if (!normalizedSearch) return true;
+    return fields.some((val) => {
+      if (Array.isArray(val)) {
+        return val.some((entry) => String(entry || '').toLowerCase().includes(normalizedSearch));
+      }
+      return String(val || '').toLowerCase().includes(normalizedSearch);
+    });
+  };
 
-  const filteredClaimHistory = claimHistory.filter(cl =>
-    cl.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (cl.claimedBy?.name && cl.claimedBy.name.toLowerCase().includes(searchTerm.toLowerCase())) ||
-    (cl.claimedBy?.email && cl.claimedBy.email.toLowerCase().includes(searchTerm.toLowerCase()))
-  );
+  const matchesExhibitorSearch = (ex) =>
+    matchesSearchFields(
+      ex?.name,
+      ex?.description,
+      ex?.contactEmail,
+      ex?.contactPhone,
+      ex?.boothNumber,
+      ex?.attendanceType,
+      ex?.status,
+      ex?.event?.title,
+      ex?.event?.city,
+      ex?.event?.venue
+    );
 
-  const filteredExhibitorHistory = exhibitorHistory.filter(ex =>
-    ex.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    ex.contactEmail.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (ex.event?.title && ex.event.title.toLowerCase().includes(searchTerm.toLowerCase()))
-  );
+  const matchesClaimSearch = (cl) =>
+    matchesSearchFields(
+      cl?.title,
+      cl?.slug,
+      cl?.city,
+      cl?.venue,
+      cl?.status,
+      cl?.claimedBy?.name,
+      cl?.claimedBy?.email,
+      cl?.organizer?.name,
+      cl?.organizer?.contact?.email,
+      cl?.orgName,
+      cl?.orgEmail
+    );
 
-  const filteredEvents = pendingEvents.filter(evt =>
-    evt.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (evt.organizer?.name && evt.organizer.name.toLowerCase().includes(searchTerm.toLowerCase()))
-  );
+  const matchesEventSearch = (evt) =>
+    matchesSearchFields(
+      evt?.title,
+      evt?.slug,
+      evt?.city,
+      evt?.venue,
+      evt?.status,
+      evt?.category,
+      evt?.categories,
+      evt?.organizer?.name,
+      evt?.organizer?.contact?.email,
+      evt?.orgName,
+      evt?.orgEmail
+    );
 
-  const filteredEventHistory = eventHistory.filter(evt =>
-    evt.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (evt.organizer?.name && evt.organizer.name.toLowerCase().includes(searchTerm.toLowerCase()))
-  );
+  const filteredExhibitors = pendingExhibitors.filter(matchesExhibitorSearch);
+  const filteredClaims = pendingClaims.filter(matchesClaimSearch);
+  const filteredClaimHistory = claimHistory.filter(matchesClaimSearch);
+  const filteredExhibitorHistory = exhibitorHistory.filter(matchesExhibitorSearch);
+  const filteredEvents = pendingEvents.filter(matchesEventSearch);
+  const filteredEventHistory = eventHistory.filter(matchesEventSearch);
 
-  // Paginated History Slices
+  const allArchivedItems = [
+    ...archivedExhibitors.map((item) => ({
+      ...item,
+      _archiveType: 'exhibitors',
+      _archiveTypeLabel: 'Exhibitor',
+      _sortAt: new Date(item.moderationArchivedAt || item.updatedAt || item.createdAt || 0).getTime()
+    })),
+    ...archivedClaims.map((item) => ({
+      ...item,
+      _archiveType: 'claims',
+      _archiveTypeLabel: 'Event Claim',
+      _sortAt: new Date(item.moderationArchivedAt || item.updatedAt || item.createdAt || 0).getTime()
+    })),
+    ...archivedEvents.map((item) => ({
+      ...item,
+      _archiveType: 'events',
+      _archiveTypeLabel: 'Event',
+      _sortAt: new Date(item.moderationArchivedAt || item.updatedAt || item.createdAt || 0).getTime()
+    }))
+  ].sort((a, b) => b._sortAt - a._sortAt);
+
+  const totalArchivedCount = allArchivedItems.length;
+
+  const filteredArchivedItems = allArchivedItems.filter((item) => {
+    if (archiveTypeFilter !== 'all' && item._archiveType !== archiveTypeFilter) return false;
+    if (item._archiveType === 'exhibitors') return matchesExhibitorSearch(item);
+    if (item._archiveType === 'claims') return matchesClaimSearch(item);
+    return matchesEventSearch(item);
+  });
+
+  // Paginated History & Archive Slices
   const paginatedExhibitorHistory = filteredExhibitorHistory.slice(
     (exhibitorHistoryPage - 1) * itemsPerPage,
     exhibitorHistoryPage * itemsPerPage
@@ -567,6 +756,11 @@ export default function ModerationPage() {
   const paginatedEventHistory = filteredEventHistory.slice(
     (eventHistoryPage - 1) * itemsPerPage,
     eventHistoryPage * itemsPerPage
+  );
+
+  const paginatedArchivedItems = filteredArchivedItems.slice(
+    (archivedPage - 1) * itemsPerPage,
+    archivedPage * itemsPerPage
   );
 
   return (
@@ -586,10 +780,10 @@ export default function ModerationPage() {
         </div>
 
         {/* Tab Controls */}
-        <div className="flex items-center gap-2 bg-muted/40 p-1.5 rounded-xl border border-border">
+        <div className="flex flex-wrap items-center gap-2 bg-muted/40 p-1.5 rounded-xl border border-border">
           <button
             onClick={() => setActiveTab('exhibitors')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               activeTab === 'exhibitors'
                 ? 'bg-primary text-primary-foreground shadow-sm'
                 : 'text-muted-foreground hover:text-foreground'
@@ -599,7 +793,7 @@ export default function ModerationPage() {
           </button>
           <button
             onClick={() => setActiveTab('claims')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               activeTab === 'claims'
                 ? 'bg-primary text-primary-foreground shadow-sm'
                 : 'text-muted-foreground hover:text-foreground'
@@ -609,13 +803,23 @@ export default function ModerationPage() {
           </button>
           <button
             onClick={() => setActiveTab('events')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               activeTab === 'events'
                 ? 'bg-primary text-primary-foreground shadow-sm'
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
             <Calendar className="h-4 w-4" /> Events ({pendingEvents.length})
+          </button>
+          <button
+            onClick={() => setActiveTab('archived')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              activeTab === 'archived'
+                ? 'bg-amber-600 text-white shadow-sm'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <Archive className="h-4 w-4" /> Archived ({totalArchivedCount})
           </button>
         </div>
       </div>
@@ -634,21 +838,45 @@ export default function ModerationPage() {
         </div>
       )}
 
-      {/* Filter Bar */}
-      <div className="flex justify-between items-center bg-card p-4 rounded-xl border border-border">
-        <div className="relative w-full sm:w-80">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-          <input
-            type="text"
-            placeholder="Search pending queue by name or email..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full rounded-xl border border-border bg-background py-2 pl-9 pr-4 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-          />
+      {/* Global Search & Filter Bar */}
+      <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 bg-card p-4 rounded-xl border border-border">
+        <div className="flex flex-1 items-center gap-3">
+          <div className="relative w-full sm:max-w-md">
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+            <input
+              type="text"
+              placeholder="Search requests by title, company, organiser, email, city, or venue..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full rounded-xl border border-border bg-background py-2 pl-9 pr-9 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => setSearchTerm('')}
+                className="absolute right-2.5 top-2 p-0.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer"
+                title="Clear search"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+          {normalizedSearch && (
+            <span className="hidden md:inline-flex items-center rounded-lg bg-primary/10 px-2.5 py-1 text-[11px] font-semibold text-primary whitespace-nowrap">
+              {activeTab === 'exhibitors'
+                ? `${filteredExhibitors.length} pending · ${filteredExhibitorHistory.length} history`
+                : activeTab === 'claims'
+                  ? `${filteredClaims.length} pending · ${filteredClaimHistory.length} history`
+                  : activeTab === 'events'
+                    ? `${filteredEvents.length} pending · ${filteredEventHistory.length} history`
+                    : `${filteredArchivedItems.length} archived match${filteredArchivedItems.length === 1 ? '' : 'es'}`}
+            </span>
+          )}
         </div>
         <button
-          onClick={fetchModerationData}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-secondary border border-border text-foreground hover:bg-secondary/80"
+          type="button"
+          onClick={() => fetchModerationData(false)}
+          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-secondary border border-border text-foreground hover:bg-secondary/80 cursor-pointer shrink-0"
         >
           Refresh Queue
         </button>
@@ -715,6 +943,15 @@ export default function ModerationPage() {
                               <Eye className="h-3.5 w-3.5" /> Inspect Details
                             </Link>
                             <button
+                              type="button"
+                              onClick={() => handleArchiveToggle('exhibitors', ex._id, true, 'exhibitor request')}
+                              disabled={actionLoadingId === ex._id}
+                              className="inline-flex items-center gap-1 bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 border border-amber-500/20 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer"
+                              title="Archive Exhibitor Request"
+                            >
+                              <Archive className="h-3.5 w-3.5" /> Archive
+                            </button>
+                            <button
                               onClick={() => handleExhibitorAction(ex._id, 'rejected')}
                               disabled={actionLoadingId === ex._id}
                               className="inline-flex items-center gap-1 bg-destructive/10 text-destructive hover:bg-destructive/20 border border-destructive/20 px-3 py-1.5 rounded-lg text-xs font-bold transition-all"
@@ -772,7 +1009,8 @@ export default function ModerationPage() {
                       <th className="px-6 py-4">Booth & Type</th>
                       <th className="px-6 py-4">Contact Info</th>
                       <th className="px-6 py-4">Status</th>
-                      <th className="px-6 py-4 text-right">Processed Date</th>
+                      <th className="px-6 py-4">Processed Date</th>
+                      <th className="px-6 py-4 text-right">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
@@ -807,8 +1045,19 @@ export default function ModerationPage() {
                             </span>
                           )}
                         </td>
-                        <td className="px-6 py-4 text-right text-muted-foreground font-medium">
+                        <td className="px-6 py-4 text-muted-foreground font-medium">
                           {ex.updatedAt ? new Date(ex.updatedAt).toLocaleDateString() : 'Recently'}
+                        </td>
+                        <td className="px-6 py-4 text-right">
+                          <button
+                            type="button"
+                            onClick={() => handleArchiveToggle('exhibitors', ex._id, true, 'exhibitor record')}
+                            disabled={actionLoadingId === ex._id}
+                            className="inline-flex items-center gap-1 bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 border border-amber-500/20 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer"
+                            title="Move to Archived"
+                          >
+                            <Archive className="h-3.5 w-3.5" /> Archive
+                          </button>
                         </td>
                       </tr>
                     ))}
@@ -883,6 +1132,15 @@ export default function ModerationPage() {
                               <Eye className="h-3.5 w-3.5" /> Inspect Details
                             </Link>
                             <button
+                              type="button"
+                              onClick={() => handleArchiveToggle('claims', claim._id, true, 'event claim request')}
+                              disabled={actionLoadingId === claim._id}
+                              className="inline-flex items-center gap-1 bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 border border-amber-500/20 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer"
+                              title="Archive Claim Request"
+                            >
+                              <Archive className="h-3.5 w-3.5" /> Archive
+                            </button>
+                            <button
                               onClick={() => handleClaimStatusChange(claim._id, 'reject')}
                               disabled={actionLoadingId === claim._id}
                               className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-1.5 text-xs font-bold text-red-500 hover:bg-red-500/20 transition-all"
@@ -940,7 +1198,8 @@ export default function ModerationPage() {
                       <th className="px-6 py-4">Event Title</th>
                       <th className="px-6 py-4">Approved Organiser (Claimant)</th>
                       <th className="px-6 py-4">Status</th>
-                      <th className="px-6 py-4 text-right">Approval Date</th>
+                      <th className="px-6 py-4">Approval Date</th>
+                      <th className="px-6 py-4 text-right">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
@@ -959,8 +1218,19 @@ export default function ModerationPage() {
                             <CheckCircle2 className="h-3 w-3" /> Approved & Published
                           </span>
                         </td>
-                        <td className="px-6 py-4 text-right text-muted-foreground font-medium">
+                        <td className="px-6 py-4 text-muted-foreground font-medium">
                           {claim.updatedAt ? new Date(claim.updatedAt).toLocaleDateString() : 'Recently'}
+                        </td>
+                        <td className="px-6 py-4 text-right">
+                          <button
+                            type="button"
+                            onClick={() => handleArchiveToggle('claims', claim._id, true, 'claim record')}
+                            disabled={actionLoadingId === claim._id}
+                            className="inline-flex items-center gap-1 bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 border border-amber-500/20 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer"
+                            title="Move to Archived"
+                          >
+                            <Archive className="h-3.5 w-3.5" /> Archive
+                          </button>
                         </td>
                       </tr>
                     ))}
@@ -1013,6 +1283,7 @@ export default function ModerationPage() {
                     {selectedEventIds.length > 0 && (
                       <>
                         <option value="approve_selected">✓ Bulk Approve Selected ({selectedEventIds.length})</option>
+                        <option value="archive_selected">📦 Bulk Archive Selected ({selectedEventIds.length})</option>
                         <option value="reject_selected">✕ Bulk Reject Selected ({selectedEventIds.length})</option>
                         <option value="deselect_all">Clear Selection</option>
                       </>
@@ -1091,6 +1362,16 @@ export default function ModerationPage() {
                       <CheckCheck className="h-3.5 w-3.5" />
                     )}
                     <span>Approve & Publish ({selectedEventIds.length})</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleBulkArchiveEvents()}
+                    disabled={bulkActionLoading}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-amber-700 dark:text-amber-300 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 transition-all cursor-pointer disabled:opacity-50"
+                  >
+                    <Archive className="h-3.5 w-3.5" />
+                    <span>Archive ({selectedEventIds.length})</span>
                   </button>
 
                   <button
@@ -1203,6 +1484,15 @@ export default function ModerationPage() {
                               >
                                 <Eye className="h-3.5 w-3.5" /> Inspect Details
                               </Link>
+                              <button
+                                type="button"
+                                onClick={() => handleArchiveToggle('events', evt._id, true, 'event request')}
+                                disabled={actionLoadingId === evt._id || bulkActionLoading}
+                                className="inline-flex items-center gap-1 rounded-lg border border-amber-500/20 bg-amber-500/10 px-2.5 py-1.5 text-xs font-bold text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 transition-all cursor-pointer"
+                                title="Archive Event Request"
+                              >
+                                <Archive className="h-3.5 w-3.5" /> Archive
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => setEventToDelete(evt)}
@@ -1330,6 +1620,19 @@ export default function ModerationPage() {
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
+                                handleArchiveToggle('events', evt._id, true, 'event record');
+                              }}
+                              disabled={actionLoadingId === evt._id}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 text-xs font-bold transition-all shadow-2xs cursor-pointer"
+                              title="Archive Event Record"
+                            >
+                              <Archive className="h-3.5 w-3.5" />
+                              <span>Archive</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
                                 setEventToDelete(evt);
                               }}
                               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-500/20 bg-red-500/10 text-red-600 hover:bg-red-500/20 text-xs font-bold transition-all shadow-2xs cursor-pointer"
@@ -1352,6 +1655,189 @@ export default function ModerationPage() {
               totalItems={filteredEventHistory.length}
               itemsPerPage={itemsPerPage}
               onPageChange={setEventHistoryPage}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* TAB 5: ARCHIVED MODERATION REQUESTS */}
+      {activeTab === 'archived' && (
+        <div className="space-y-6">
+          <div className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
+            <div className="p-5 border-b border-border flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-muted/10">
+              <div>
+                <h3 className="font-bold text-foreground flex items-center gap-2">
+                  <Archive className="h-4.5 w-4.5 text-amber-600 dark:text-amber-400" />
+                  <span>Archived Moderation Requests</span>
+                  <span className="ml-1 px-2 py-0.5 rounded-full text-xs font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                    {filteredArchivedItems.length}
+                  </span>
+                </h3>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Search, inspect, or restore archived Exhibitor, Event Claim, and Event submission requests
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {[
+                  { key: 'all', label: `All (${totalArchivedCount})` },
+                  { key: 'exhibitors', label: `Exhibitors (${archivedExhibitors.length})` },
+                  { key: 'claims', label: `Event Claims (${archivedClaims.length})` },
+                  { key: 'events', label: `Events (${archivedEvents.length})` }
+                ].map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setArchiveTypeFilter(opt.key)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                      archiveTypeFilter === opt.key
+                        ? 'bg-primary text-primary-foreground border-primary shadow-sm'
+                        : 'bg-background text-muted-foreground border-border hover:text-foreground hover:bg-secondary/60'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {loading ? (
+              <div className="py-16 text-center text-xs text-muted-foreground flex flex-col items-center gap-2">
+                <Loader2 className="h-6 w-6 animate-spin text-primary" /> Loading archived requests...
+              </div>
+            ) : filteredArchivedItems.length === 0 ? (
+              <div className="py-16 text-center text-xs text-muted-foreground space-y-2">
+                <Archive className="h-10 w-10 text-muted-foreground/40 mx-auto" />
+                <p className="font-bold text-foreground">
+                  {normalizedSearch ? 'No matching archived requests' : 'No Archived Requests'}
+                </p>
+                <p className="text-muted-foreground">
+                  {normalizedSearch
+                    ? `No archived items matched "${searchTerm}". Try clearing or adjusting your search.`
+                    : 'Requests you archive from Exhibitors, Event Claims, or Events will appear here.'}
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-border bg-muted/20 font-bold text-muted-foreground uppercase tracking-wider text-[11px]">
+                      <th className="px-6 py-4">Type</th>
+                      <th className="px-6 py-4">Request Details</th>
+                      <th className="px-6 py-4">Organiser / Contact</th>
+                      <th className="px-6 py-4">Original Status</th>
+                      <th className="px-6 py-4">Archived On</th>
+                      <th className="px-6 py-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {paginatedArchivedItems.map((item) => {
+                      const isExhibitor = item._archiveType === 'exhibitors';
+                      const isClaim = item._archiveType === 'claims';
+                      const detailHref = isExhibitor
+                        ? `/moderation/exhibitors/${item._id}`
+                        : isClaim
+                          ? `/moderation/claims/${item._id}`
+                          : `/moderation/events/${item._id}`;
+
+                      const primaryTitle = isExhibitor ? item.name : item.title;
+                      const subtitle = isExhibitor
+                        ? `${item.event?.title || 'Expo Event'}${item.event?.city ? ` • ${item.event.city}` : ''}`
+                        : `${item.venue || 'Exhibition Venue'}${item.city ? `, ${item.city}` : ''}`;
+
+                      const contactName = isExhibitor
+                        ? item.boothNumber
+                          ? `Booth: ${item.boothNumber}`
+                          : 'Exhibitor Applicant'
+                        : isClaim
+                          ? item.claimedBy?.name || item.organizer?.name || 'Claimant'
+                          : item.organizer?.name || item.orgName || 'Organiser';
+
+                      const contactEmail = isExhibitor
+                        ? item.contactEmail || item.contactPhone || 'N/A'
+                        : isClaim
+                          ? item.claimedBy?.email || item.organizer?.contact?.email || 'N/A'
+                          : item.organizer?.contact?.email || item.orgEmail || 'N/A';
+
+                      const statusBadge =
+                        item.status === 'approved' || item.status === 'published'
+                          ? { label: item.status === 'published' ? 'Approved & Published' : 'Approved', cls: 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20' }
+                          : item.status === 'rejected' || item.status === 'cancelled'
+                            ? { label: 'Rejected', cls: 'bg-destructive/10 text-destructive border-destructive/20' }
+                            : { label: 'Pending Review', cls: 'bg-amber-500/10 text-amber-500 border-amber-500/20' };
+
+                      return (
+                        <tr key={`${item._archiveType}-${item._id}`} className="hover:bg-secondary/40 transition-colors">
+                          <td className="px-6 py-4">
+                            <span
+                              className={`inline-flex items-center rounded-md px-2.5 py-1 text-[10px] font-bold uppercase border ${
+                                isExhibitor
+                                  ? 'bg-blue-500/10 text-blue-500 border-blue-500/20'
+                                  : isClaim
+                                    ? 'bg-purple-500/10 text-purple-500 border-purple-500/20'
+                                    : 'bg-indigo-500/10 text-indigo-500 border-indigo-500/20'
+                              }`}
+                            >
+                              {item._archiveTypeLabel}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4">
+                            <p className="font-bold text-foreground">{primaryTitle || 'Untitled Request'}</p>
+                            <p className="text-[11px] text-muted-foreground">{subtitle}</p>
+                          </td>
+                          <td className="px-6 py-4">
+                            <p className="font-semibold text-foreground">{contactName}</p>
+                            <p className="text-[11px] text-muted-foreground">{contactEmail}</p>
+                          </td>
+                          <td className="px-6 py-4">
+                            <span className={`inline-flex items-center rounded-md px-2.5 py-1 text-[10px] font-bold uppercase border ${statusBadge.cls}`}>
+                              {statusBadge.label}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 text-muted-foreground font-medium">
+                            {item.moderationArchivedAt
+                              ? new Date(item.moderationArchivedAt).toLocaleDateString()
+                              : item.updatedAt
+                                ? new Date(item.updatedAt).toLocaleDateString()
+                                : 'Recently'}
+                          </td>
+                          <td className="px-6 py-4 text-right">
+                            <div className="flex items-center justify-end gap-2">
+                              <Link
+                                href={detailHref}
+                                className="inline-flex items-center gap-1 bg-secondary text-foreground hover:bg-secondary/80 border border-border px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all"
+                              >
+                                <Eye className="h-3.5 w-3.5" /> Inspect
+                              </Link>
+                              <button
+                                type="button"
+                                onClick={() => handleArchiveToggle(item._archiveType, item._id, false, item._archiveTypeLabel.toLowerCase())}
+                                disabled={actionLoadingId === item._id}
+                                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-500 transition-all cursor-pointer disabled:opacity-50"
+                                title="Restore back to active moderation queue"
+                              >
+                                {actionLoadingId === item._id ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <ArchiveRestore className="h-3.5 w-3.5" />
+                                )}
+                                <span>Restore</span>
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <Pagination
+              currentPage={archivedPage}
+              totalPages={Math.ceil(filteredArchivedItems.length / itemsPerPage) || 1}
+              totalItems={filteredArchivedItems.length}
+              itemsPerPage={itemsPerPage}
+              onPageChange={setArchivedPage}
             />
           </div>
         </div>

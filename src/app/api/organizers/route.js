@@ -287,6 +287,12 @@ function getDynamicBrandColors(name) {
 
 let cachedData = null;
 let cacheTime = 0;
+const SERVER_API_URL = (
+  process.env.NEXT_PUBLIC_API_URL ||
+  process.env.API_URL ||
+  (process.env.NODE_ENV === 'production' ? 'https://api.visitexpo.in/api' : 'http://localhost:5000/api')
+).replace(/\/$/, '');
+
 const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 
 export async function GET(request) {
@@ -302,7 +308,7 @@ export async function GET(request) {
   let deletedNames = new Set();
   let deletedSlugIds = new Set();
   try {
-    const delRes = await fetch('http://localhost:5000/api/events/deleted-organizers', {
+    const delRes = await fetch(`${SERVER_API_URL}/events/deleted-organizers`, {
       cache: 'no-store'
     });
     if (delRes.ok) {
@@ -317,7 +323,7 @@ export async function GET(request) {
 
   // 0. Primary fast source: Express chat/organizers-directory (MongoDB Atlas aggregated in <60ms)
   try {
-    const expressRes = await fetch('http://localhost:5000/api/chat/organizers-directory', {
+    const expressRes = await fetch(`${SERVER_API_URL}/chat/organizers-directory`, {
       cache: 'no-store'
     });
     if (expressRes.ok) {
@@ -341,7 +347,7 @@ export async function GET(request) {
 
   // 0.5 Fast fallback: aggregate directly from Express fast events directory
   try {
-    const dirRes = await fetch('http://localhost:5000/api/events/all-directory', {
+    const dirRes = await fetch(`${SERVER_API_URL}/events/all-directory`, {
       cache: 'no-store',
       signal: AbortSignal.timeout(5000)
     });
@@ -553,7 +559,7 @@ export async function GET(request) {
 
       // Merge MongoDB platform events deduplicated by slug
       try {
-        const mongoRes = await fetch('http://localhost:5000/api/events?limit=2500', { cache: 'no-store' });
+        const mongoRes = await fetch(`${SERVER_API_URL}/events?limit=2500`, { cache: 'no-store' });
         if (mongoRes.ok) {
           const mongoJson = await mongoRes.json();
           const mongoEvents = mongoJson.data?.docs || mongoJson.data || [];
@@ -723,7 +729,7 @@ export async function DELETE(request) {
 
     // Call Express backend to persist in DeletedOrganizer and clean references
     try {
-      const res = await fetch(`http://localhost:5000/api/admin/organizers/${encodeURIComponent(targetId)}`, {
+      const res = await fetch(`${SERVER_API_URL}/admin/organizers/${encodeURIComponent(targetId)}`, {
         method: 'DELETE',
         headers: {
           'Content-Type': 'application/json',
@@ -745,7 +751,7 @@ export async function DELETE(request) {
         );
       }
     } catch (e) {
-      console.warn('[client-admin/api/organizers DELETE] Port 5000 note:', e.message);
+      console.warn('[client-admin/api/organizers DELETE] Backend request error:', e.message);
       return NextResponse.json({ success: false, error: e.message }, { status: 500 });
     }
   } catch (err) {

@@ -134,6 +134,13 @@ export default function AdminLayout({ children }) {
       }
     };
     fetchCounters();
+    const handleModerationUpdated = () => {
+      fetchCounters();
+    };
+    window.addEventListener('visitexpo-moderation-updated', handleModerationUpdated);
+    return () => {
+      window.removeEventListener('visitexpo-moderation-updated', handleModerationUpdated);
+    };
   }, [accessToken, pathname]);
 
   if (loading) {

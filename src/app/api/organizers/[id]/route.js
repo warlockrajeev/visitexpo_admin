@@ -5,6 +5,12 @@ import { NextResponse } from 'next/server';
  * @description Next.js route handler for client-admin to delete an organizer by ID or slug.
  */
 
+const SERVER_API_URL = (
+  process.env.NEXT_PUBLIC_API_URL ||
+  process.env.API_URL ||
+  (process.env.NODE_ENV === 'production' ? 'https://api.visitexpo.in/api' : 'http://localhost:5000/api')
+).replace(/\/$/, '');
+
 export async function DELETE(request, { params }) {
   try {
     const { id } = await params;
@@ -19,7 +25,7 @@ export async function DELETE(request, { params }) {
     const authHeader = request.headers.get('authorization') || '';
 
     try {
-      const res = await fetch(`http://localhost:5000/api/admin/organizers/${encodeURIComponent(targetId)}`, {
+      const res = await fetch(`${SERVER_API_URL}/admin/organizers/${encodeURIComponent(targetId)}`, {
         method: 'DELETE',
         headers: {
           'Content-Type': 'application/json',
@@ -38,7 +44,7 @@ export async function DELETE(request, { params }) {
         );
       }
     } catch (e) {
-      console.error('[client-admin/api/organizers/[id] DELETE] Express port 5000 error:', e.message);
+      console.error('[client-admin/api/organizers/[id] DELETE] Backend request error:', e.message);
       return NextResponse.json({ success: false, error: e.message }, { status: 500 });
     }
   } catch (err) {
