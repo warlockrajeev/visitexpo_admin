@@ -49,7 +49,9 @@ import {
   Info,
   X,
   Trash2,
-  AlertTriangle
+  AlertTriangle,
+  Edit3,
+  Save
 } from 'lucide-react';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
@@ -242,12 +244,136 @@ export default function EventCategoriesPage() {
   const [categoriesPerPage, setCategoriesPerPage] = useState(6);
   const [categorySearchQuery, setCategorySearchQuery] = useState('');
 
-  // Deletion States
+  // Deletion & Edit States
   const [eventToDelete, setEventToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [categoryToDelete, setCategoryToDelete] = useState(null);
   const [deletingCategory, setDeletingCategory] = useState(false);
+  const [categoryToEdit, setCategoryToEdit] = useState(null);
+  const [editCategoryForm, setEditCategoryForm] = useState({
+    name: '',
+    scope: '',
+    subSectorsText: '',
+    topHubsText: '',
+    color: '#f59e0b'
+  });
+  const [savingCategory, setSavingCategory] = useState(false);
+  const [editCategoryError, setEditCategoryError] = useState('');
   const [feedbackMsg, setFeedbackMsg] = useState(null);
+
+  const openEditCategoryModal = (cat) => {
+    if (!cat) return;
+    setCategoryToEdit(cat);
+    setEditCategoryForm({
+      name: cat.name || '',
+      scope: cat.scope || cat.description || '',
+      subSectorsText: Array.isArray(cat.subSectors) ? cat.subSectors.join(', ') : '',
+      topHubsText: Array.isArray(cat.topHubs) ? cat.topHubs.join(', ') : '',
+      color: cat.color || COLOR_MAP[cat.name]?.color || '#f59e0b'
+    });
+    setEditCategoryError('');
+  };
+
+  const handleSaveCategoryUpdate = async (e) => {
+    e.preventDefault();
+    if (!categoryToEdit) return;
+    const trimmedName = String(editCategoryForm.name || '').trim();
+    if (!trimmedName) {
+      setEditCategoryError('Category name is required.');
+      return;
+    }
+
+    setSavingCategory(true);
+    setEditCategoryError('');
+    setFeedbackMsg(null);
+
+    const targetId = categoryToEdit._id || categoryToEdit.id || categoryToEdit.slug || categoryToEdit.name;
+    const subSectors = String(editCategoryForm.subSectorsText || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const topHubs = String(editCategoryForm.topHubsText || '')
+      .split(',')
+      .map((h) => h.trim())
+      .filter(Boolean);
+
+    const payload = {
+      name: trimmedName,
+      originalName: categoryToEdit.name,
+      scope: String(editCategoryForm.scope || '').trim(),
+      description: String(editCategoryForm.scope || '').trim(),
+      subSectors,
+      topHubs,
+      color: String(editCategoryForm.color || '#f59e0b').trim()
+    };
+
+    try {
+      const res = await axios.put(
+        `${API_URL}/admin/categories/${encodeURIComponent(targetId)}`,
+        payload,
+        {
+          headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {}
+        }
+      );
+
+      if (!res.data?.success) {
+        setEditCategoryError(res.data?.error || 'Could not update category.');
+        return;
+      }
+
+      const oldName = categoryToEdit.name;
+      const updatedDoc = res.data.data || {};
+
+      // Optimistically update local state immediately
+      setCategoriesData((prev) => {
+        if (!prev?.categories) return prev;
+        const nextCategories = prev.categories.map((c) => {
+          if (c.name !== oldName && (!c._id || c._id !== categoryToEdit._id)) return c;
+          return {
+            ...c,
+            _id: updatedDoc._id || c._id,
+            name: updatedDoc.name || trimmedName,
+            slug: updatedDoc.slug || c.slug,
+            scope: updatedDoc.scope || payload.scope || c.scope,
+            description: updatedDoc.description || payload.description || c.description,
+            subSectors: Array.isArray(updatedDoc.subSectors) ? updatedDoc.subSectors : subSectors,
+            topHubs: Array.isArray(updatedDoc.topHubs) ? updatedDoc.topHubs : topHubs,
+            color: updatedDoc.color || payload.color || c.color,
+            events: (c.events || []).map((ev) => ({
+              ...ev,
+              category: updatedDoc.name || trimmedName
+            }))
+          };
+        });
+        return {
+          ...prev,
+          categories: nextCategories
+        };
+      });
+
+      if (selectedCategory === oldName) {
+        setSelectedCategory(updatedDoc.name || trimmedName);
+      }
+
+      try {
+        sessionStorage.removeItem('visitexpo_admin_categories_cache');
+      } catch {}
+
+      setFeedbackMsg({
+        type: 'success',
+        text: res.data.message || `Category "${trimmedName}" updated successfully.`
+      });
+      setCategoryToEdit(null);
+      fetchCategories(true);
+    } catch (err) {
+      console.error('Update category error:', err);
+      setEditCategoryError(
+        err.response?.data?.error || err.message || 'Failed to update category.'
+      );
+    } finally {
+      setSavingCategory(false);
+    }
+  };
 
   const handleConfirmDeleteCategory = async () => {
     if (!categoryToDelete) return;
@@ -386,14 +512,17 @@ export default function EventCategoriesPage() {
     }
   };
 
-  const fetchCategories = async () => {
+  const fetchCategories = async (forceRefresh = false) => {
     setLoading(true);
     try {
       // 1. Direct fetch from Express admin/categories endpoint (includes all custom categories)
       try {
-        const expCatRes = await axios.get(`${API_URL}/admin/categories`, {
-          headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {}
-        });
+        const expCatRes = await axios.get(
+          `${API_URL}/admin/categories${forceRefresh ? `?refresh=true&t=${Date.now()}` : ''}`,
+          {
+            headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {}
+          }
+        );
         if (expCatRes.data?.success && Array.isArray(expCatRes.data?.data?.categories)) {
           setCategoriesData(expCatRes.data.data);
           setLoading(false);
@@ -872,6 +1001,17 @@ export default function EventCategoriesPage() {
                           <span className="text-xs font-black text-foreground px-2.5 py-1 rounded-lg bg-secondary border border-border shadow-2xs whitespace-nowrap">
                             {cat.count.toLocaleString()} Events
                           </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openEditCategoryModal(cat);
+                            }}
+                            className="p-1.5 rounded-lg text-primary hover:bg-primary/15 border border-primary/20 hover:border-primary/40 transition-colors cursor-pointer"
+                            title={`Edit Category "${cat.name}"`}
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
                           {cat.isCustom && (
                             <button
                               type="button"
@@ -879,7 +1019,7 @@ export default function EventCategoriesPage() {
                                 e.stopPropagation();
                                 setCategoryToDelete(cat);
                               }}
-                              className="p-1 rounded-lg text-rose-500 hover:bg-rose-500/15 border border-rose-500/20 hover:border-rose-500/40 transition-colors cursor-pointer"
+                              className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/15 border border-rose-500/20 hover:border-rose-500/40 transition-colors cursor-pointer"
                               title={`Delete Custom Category "${cat.name}"`}
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -987,6 +1127,14 @@ export default function EventCategoriesPage() {
             </div>
 
             <div className="flex items-center gap-2 self-start md:self-auto">
+              <button
+                type="button"
+                onClick={() => openEditCategoryModal(activeCategoryObj)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary/10 hover:bg-primary text-primary hover:text-primary-foreground border border-primary/30 text-xs font-bold transition-all cursor-pointer shadow-xs"
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                <span>Edit Category</span>
+              </button>
               {activeCategoryObj.isCustom && (
                 <button
                   type="button"
@@ -1474,6 +1622,170 @@ export default function EventCategoriesPage() {
           </div>
         </div>
       )}
+      {/* Edit / Update Category Modal */}
+      {categoryToEdit && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-150">
+          <div className="bg-card border border-border rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-5 animate-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="h-10 w-10 rounded-xl bg-primary/10 text-primary border border-primary/20 flex items-center justify-center shrink-0">
+                  <Edit3 className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-foreground">Edit / Update Category</h3>
+                  <p className="text-xs text-muted-foreground">
+                    Update category details across directory &amp; linked events.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => !savingCategory && setCategoryToEdit(null)}
+                className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {editCategoryError && (
+              <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-semibold flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+                <span>{editCategoryError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSaveCategoryUpdate} className="space-y-4">
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1.5">
+                  Category Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editCategoryForm.name}
+                  onChange={(e) =>
+                    setEditCategoryForm((prev) => ({ ...prev, name: e.target.value }))
+                  }
+                  placeholder="e.g. Technology & AI"
+                  className="w-full px-3.5 py-2.5 text-sm bg-background border border-input rounded-xl text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                />
+                <p className="text-[11px] text-muted-foreground mt-1">
+                  Renaming this category automatically updates all{' '}
+                  <strong className="text-foreground">{categoryToEdit.count || 0}</strong> linked events.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1.5">
+                  Scope &amp; Description
+                </label>
+                <textarea
+                  rows={3}
+                  value={editCategoryForm.scope}
+                  onChange={(e) =>
+                    setEditCategoryForm((prev) => ({ ...prev, scope: e.target.value }))
+                  }
+                  placeholder="Describe what trade shows and exhibitions belong to this industry..."
+                  className="w-full px-3.5 py-2.5 text-xs bg-background border border-input rounded-xl text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1.5">
+                  Key Focus Sub-Sectors (comma-separated)
+                </label>
+                <input
+                  type="text"
+                  value={editCategoryForm.subSectorsText}
+                  onChange={(e) =>
+                    setEditCategoryForm((prev) => ({ ...prev, subSectorsText: e.target.value }))
+                  }
+                  placeholder="e.g. Robotics, Enterprise SaaS, Cloud Computing"
+                  className="w-full px-3.5 py-2 text-xs bg-background border border-input rounded-xl text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1.5">
+                  Prime Trade Hubs (comma-separated)
+                </label>
+                <input
+                  type="text"
+                  value={editCategoryForm.topHubsText}
+                  onChange={(e) =>
+                    setEditCategoryForm((prev) => ({ ...prev, topHubsText: e.target.value }))
+                  }
+                  placeholder="e.g. New Delhi, Mumbai, Bengaluru, Hyderabad"
+                  className="w-full px-3.5 py-2 text-xs bg-background border border-input rounded-xl text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1.5">
+                  Accent Color
+                </label>
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <input
+                    type="color"
+                    value={editCategoryForm.color || '#f59e0b'}
+                    onChange={(e) =>
+                      setEditCategoryForm((prev) => ({ ...prev, color: e.target.value }))
+                    }
+                    className="h-9 w-12 rounded-lg border border-input bg-background p-1 cursor-pointer"
+                  />
+                  {['#3b82f6', '#ef4444', '#f97316', '#eab308', '#22c55e', '#06b6d4', '#8b5cf6', '#ec4899', '#64748b'].map(
+                    (swatch) => (
+                      <button
+                        key={swatch}
+                        type="button"
+                        onClick={() =>
+                          setEditCategoryForm((prev) => ({ ...prev, color: swatch }))
+                        }
+                        className={`h-6 w-6 rounded-full border-2 transition-transform cursor-pointer ${
+                          editCategoryForm.color === swatch
+                            ? 'border-foreground scale-110'
+                            : 'border-transparent hover:scale-105'
+                        }`}
+                        style={{ backgroundColor: swatch }}
+                        title={swatch}
+                      />
+                    )
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-border">
+                <button
+                  type="button"
+                  onClick={() => setCategoryToEdit(null)}
+                  disabled={savingCategory}
+                  className="px-4 py-2 rounded-xl text-xs font-bold text-foreground bg-secondary hover:bg-secondary/80 border border-border transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingCategory}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-primary-foreground bg-primary hover:bg-primary/90 shadow-md transition-all cursor-pointer disabled:opacity-50"
+                >
+                  {savingCategory ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <span>Saving Changes...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Save className="h-3.5 w-3.5" />
+                      <span>Save Category</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* Delete Custom Category Confirmation Modal */}
       {categoryToDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-150">

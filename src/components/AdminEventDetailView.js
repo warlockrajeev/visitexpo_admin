@@ -14,6 +14,7 @@ import { useRouter } from 'next/navigation';
 import axios from 'axios';
 import { useAuth } from '@/context/AuthContext.js';
 import { showSweetConfirm } from '@/utils/sweetalert.js';
+import SearchableSelect from '@/components/SearchableSelect.js';
 import {
   ArrowLeft,
   ArrowRight,
@@ -58,6 +59,7 @@ import {
   Star,
   Store,
   ChevronRight,
+  ChevronDown,
   MonitorPlay,
   SlidersHorizontal,
   Copy
@@ -352,6 +354,65 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
   // Rejection modal state
   const [rejectModalOpen, setRejectModalOpen] = useState(false);
   const [rejectionReason, setRejectionReason] = useState('');
+
+  // Dynamic full categories list (WordPress taxonomies + MongoDB /api/categories + fallback presets)
+  const [allCategories, setAllCategories] = useState(CATEGORIES_LIST);
+  const [isCustomCategory, setIsCustomCategory] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    const loadAllCategories = async () => {
+      const mergedMap = new Map();
+      const addCat = (raw) => {
+        const clean = String(raw || '').trim();
+        if (!clean) return;
+        const key = clean.toLowerCase();
+        if (!mergedMap.has(key)) mergedMap.set(key, clean);
+      };
+
+      CATEGORIES_LIST.forEach(addCat);
+
+      const [wpRes, dbRes] = await Promise.allSettled([
+        axios.get(`${API_URL}/wordpress/taxonomies`),
+        axios.get(`${API_URL}/categories`)
+      ]);
+
+      if (wpRes.status === 'fulfilled' && wpRes.value?.data) {
+        const wpCats = wpRes.value.data.categories || wpRes.value.data.data?.categories || [];
+        if (Array.isArray(wpCats)) {
+          wpCats.forEach((c) => addCat(typeof c === 'string' ? c : c?.name || c?.label));
+        }
+      }
+
+      if (dbRes.status === 'fulfilled' && dbRes.value?.data) {
+        const dbCats = dbRes.value.data.data?.categories || dbRes.value.data.categories || [];
+        if (Array.isArray(dbCats)) {
+          dbCats.forEach((c) => addCat(typeof c === 'string' ? c : c?.name || c?.label));
+        }
+      }
+
+      if (mounted && mergedMap.size > 0) {
+        setAllCategories(Array.from(mergedMap.values()));
+      }
+    };
+    loadAllCategories();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const categoryOptions = useMemo(() => {
+    const mergedMap = new Map();
+    allCategories.forEach((c) => {
+      const clean = String(c || '').trim();
+      if (clean && !mergedMap.has(clean.toLowerCase())) mergedMap.set(clean.toLowerCase(), clean);
+    });
+    const current = String(form?.primaryCategory || '').trim();
+    if (current && !mergedMap.has(current.toLowerCase())) {
+      mergedMap.set(current.toLowerCase(), current);
+    }
+    return Array.from(mergedMap.values());
+  }, [allCategories, form?.primaryCategory]);
 
   const backHref = source === 'moderation' ? '/moderation' : '/events';
   const backLabel = source === 'moderation' ? 'Approval System' : 'Events Management';
@@ -1717,28 +1778,67 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
                           Cancelled / Rejected
                         </option>
                       </select>
-                      <select
-                        value={form.primaryCategory}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setForm((p) => ({
-                            ...p,
-                            primaryCategory: val,
-                            categoriesText: val
-                              ? [val, ...p.categoriesText.split(',').map((s) => s.trim()).filter((s) => s && s !== val && s !== p.primaryCategory)].join(', ')
-                              : p.categoriesText
-                          }));
-                        }}
-                        className="rounded-full bg-zinc-100 border border-zinc-200 px-2.5 py-0.5 text-[11px] font-bold text-zinc-700 outline-none cursor-pointer"
-                        title="Primary Category"
-                      >
-                        <option value="">Select Category</option>
-                        {CATEGORIES_LIST.map((c) => (
-                          <option key={c} value={c}>
-                            {c}
-                          </option>
-                        ))}
-                      </select>
+                      <div className="inline-flex items-center gap-1.5 min-w-[200px] max-w-[280px]">
+                        <SearchableSelect
+                          id="admin-event-primary-category"
+                          options={categoryOptions}
+                          value={isCustomCategory ? 'CUSTOM' : (form.primaryCategory || '')}
+                          onChange={(val) => {
+                            if (val === 'CUSTOM') {
+                              setIsCustomCategory(true);
+                              return;
+                            }
+                            setIsCustomCategory(false);
+                            setForm((p) => ({
+                              ...p,
+                              primaryCategory: val,
+                              categoriesText: val
+                                ? [val, ...p.categoriesText.split(',').map((s) => s.trim()).filter((s) => s && s !== val && s !== p.primaryCategory)].join(', ')
+                                : p.categoriesText
+                            }));
+                          }}
+                          placeholder="Select Category"
+                          searchPlaceholder="Search categories..."
+                          allowCustom={true}
+                          customOptionLabel="+ Custom Category..."
+                          renderTrigger={({ selectedOption, isOpen }) => (
+                            <button
+                              type="button"
+                              className={`inline-flex items-center justify-between gap-2 rounded-full bg-zinc-100 hover:bg-zinc-200/70 border px-3 py-0.5 text-[11px] font-bold text-zinc-800 transition-all cursor-pointer max-w-[240px] ${
+                                isOpen ? 'border-amber-400 ring-2 ring-amber-400/20' : 'border-zinc-200'
+                              }`}
+                              title="Primary Category"
+                            >
+                              <span className="truncate">
+                                {selectedOption?.label || form.primaryCategory || 'Select Category'}
+                              </span>
+                              <ChevronDown
+                                className={`h-3 w-3 shrink-0 text-zinc-500 transition-transform ${
+                                  isOpen ? 'rotate-180 text-amber-500' : ''
+                                }`}
+                              />
+                            </button>
+                          )}
+                        />
+                        {isCustomCategory && (
+                          <input
+                            type="text"
+                            value={form.primaryCategory || ''}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setForm((p) => ({
+                                ...p,
+                                primaryCategory: val,
+                                categoriesText: val
+                                  ? [val, ...p.categoriesText.split(',').map((s) => s.trim()).filter((s) => s && s !== val && s !== p.primaryCategory)].join(', ')
+                                  : p.categoriesText
+                              }));
+                            }}
+                            placeholder="Type custom category..."
+                            className="rounded-full bg-white border border-amber-300 px-2.5 py-0.5 text-[11px] font-bold text-zinc-800 outline-none focus:ring-2 focus:ring-amber-400/30 w-40"
+                          />
+                        )}
+                      </div>
                     </>
                   ) : (
                     <>
