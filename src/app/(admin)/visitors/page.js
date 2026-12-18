@@ -327,19 +327,25 @@ export default function AdminVisitorsPage() {
       return;
     }
 
-    const headers = ['Name', 'Email', 'Phone', 'Company', 'Designation', 'Event', 'Mode', 'Check-in Status', 'Check-in Time', 'Reg Status'];
-    const rows = filteredVisitors.map(v => [
-      `"${v.name || ''}"`,
-      `"${v.email || ''}"`,
-      `"${v.phone || ''}"`,
-      `"${v.company || ''}"`,
-      `"${v.designation || ''}"`,
-      `"${v.event?.title || ''}"`,
-      `"${v.attendanceType || 'in_person'}"`,
-      `"${v.checkInStatus || 'not_checked_in'}"`,
-      `"${v.checkInTime ? new Date(v.checkInTime).toLocaleString() : ''}"`,
-      `"${v.registrationStatus || 'confirmed'}"`
-    ]);
+    const headers = ['Name', 'Email', 'Phone', 'Company', 'Designation', 'Tickets Requested', 'Additional Guests (Name - Phone)', 'Event', 'Mode', 'Check-in Status', 'Check-in Time', 'Reg Status'];
+    const rows = filteredVisitors.map(v => {
+      const guests = Array.isArray(v.additionalAttendees) ? v.additionalAttendees : [];
+      const guestsStr = guests.map((g, i) => `${i + 2}. ${g.name || ''} (${g.phone || ''})`).join('; ');
+      return [
+        `"${v.name || ''}"`,
+        `"${v.email || ''}"`,
+        `"${v.phone || ''}"`,
+        `"${v.company || ''}"`,
+        `"${v.designation || ''}"`,
+        `"${Math.max(1, Number(v.ticketCount) || 1)}"`,
+        `"${guestsStr.replace(/"/g, '""')}"`,
+        `"${v.event?.title || ''}"`,
+        `"${v.attendanceType || 'in_person'}"`,
+        `"${v.checkInStatus || 'not_checked_in'}"`,
+        `"${v.checkInTime ? new Date(v.checkInTime).toLocaleString() : ''}"`,
+        `"${v.registrationStatus || 'confirmed'}"`
+      ];
+    });
 
     const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
     const encodedUri = encodeURI(csvContent);
@@ -365,6 +371,12 @@ export default function AdminVisitorsPage() {
                 registrationStatus: live.registrationStatus || v.registrationStatus,
                 checkInStatus: live.checkInStatus || v.checkInStatus,
                 checkInTime: live.checkInTime || v.checkInTime,
+                ticketCount: live.ticketCount ?? v.ticketCount ?? 1,
+                additionalAttendees: Array.isArray(live.additionalAttendees)
+                  ? live.additionalAttendees
+                  : Array.isArray(v.additionalAttendees)
+                  ? v.additionalAttendees
+                  : [],
                 qrCode: live.qrCode || v.qrCode
               }
             : v;
@@ -438,6 +450,8 @@ export default function AdminVisitorsPage() {
         registrationStatus: v.registrationStatus || 'pending',
         checkInStatus: v.checkInStatus || 'not_checked_in',
         checkInTime: v.checkInTime || null,
+        ticketCount: Math.max(1, Number(v.ticketCount) || 1),
+        additionalAttendees: Array.isArray(v.additionalAttendees) ? v.additionalAttendees : [],
         qrCode: v.qrCode || '',
         createdAt: v.createdAt || null
       });
@@ -532,6 +546,8 @@ export default function AdminVisitorsPage() {
       'Email Address',
       'Mobile / Phone',
       'Country',
+      'Tickets Requested',
+      'Additional Guests (Name - Mobile)',
       'Attendance Mode',
       'Pass Request Status',
       'Venue Check-in Status',
@@ -551,6 +567,12 @@ export default function AdminVisitorsPage() {
       escapeCsv(v.email || ''),
       escapeCsv(v.phone || ''),
       escapeCsv(v.country || 'India'),
+      escapeCsv(Math.max(1, Number(v.ticketCount) || 1)),
+      escapeCsv(
+        Array.isArray(v.additionalAttendees) && v.additionalAttendees.length > 0
+          ? v.additionalAttendees.map((g, i) => `${i + 2}. ${g.name || ''} (${g.phone || ''})`).join('; ')
+          : 'None'
+      ),
       escapeCsv(v.attendanceType === 'virtual' ? 'Virtual' : 'In-Person'),
       escapeCsv(
         v.registrationStatus === 'confirmed'
@@ -1309,11 +1331,37 @@ export default function AdminVisitorsPage() {
                         <div className="h-9 w-9 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold shrink-0">
                           {vis.name?.charAt(0) || 'V'}
                         </div>
-                        <div className="max-w-xs">
-                          <p className="font-bold text-foreground truncate">{vis.name}</p>
+                        <div className="max-w-xs space-y-0.5">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <p className="font-bold text-foreground truncate">{vis.name}</p>
+                            {Math.max(1, Number(vis.ticketCount) || 1) > 1 && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-black bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 shrink-0">
+                                <Ticket className="h-2.5 w-2.5" />
+                                {Math.max(1, Number(vis.ticketCount) || 1)} Tickets
+                              </span>
+                            )}
+                          </div>
                           <p className="text-[11px] text-muted-foreground truncate">
                             {vis.designation ? `${vis.designation}, ` : ''}{vis.company || 'Independent Visitor'}
                           </p>
+                          {Array.isArray(vis.additionalAttendees) && vis.additionalAttendees.length > 0 && (
+                            <div className="pt-1 space-y-0.5">
+                              {vis.additionalAttendees.slice(0, 2).map((guest, gIdx) => (
+                                <p key={gIdx} className="text-[10px] text-amber-700 dark:text-amber-300 truncate">
+                                  + {guest.name} ({guest.phone})
+                                </p>
+                              ))}
+                              {vis.additionalAttendees.length > 2 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedVisitor(vis)}
+                                  className="text-[10px] font-bold text-primary hover:underline cursor-pointer"
+                                >
+                                  +{vis.additionalAttendees.length - 2} more guests — View all
+                                </button>
+                              )}
+                            </div>
+                          )}
                         </div>
                       </div>
                     </td>
@@ -1472,9 +1520,9 @@ export default function AdminVisitorsPage() {
       {/* Digital Visitor Pass Modal */}
       {selectedVisitor && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md bg-card border border-border rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
+          <div className="w-full max-w-md max-h-[90vh] flex flex-col bg-card border border-border rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
             {/* Badge Header with Event Banner */}
-            <div className="bg-gradient-to-r from-blue-600 to-indigo-600 p-6 text-white text-center relative">
+            <div className="bg-gradient-to-r from-blue-600 to-indigo-600 p-6 text-white text-center relative shrink-0">
               <button
                 onClick={() => setSelectedVisitor(null)}
                 className="absolute right-4 top-4 p-1 rounded-full bg-black/20 hover:bg-black/40 text-white"
@@ -1493,7 +1541,7 @@ export default function AdminVisitorsPage() {
             </div>
 
             {/* Badge Card Body */}
-            <div className="p-6 text-center space-y-4">
+            <div className="p-6 text-center space-y-4 overflow-y-auto flex-1">
               <div>
                 <h4 className="text-2xl font-black text-foreground">{selectedVisitor.name}</h4>
                 <p className="text-xs font-semibold text-primary mt-0.5">
@@ -1525,6 +1573,17 @@ export default function AdminVisitorsPage() {
                   <p className="font-semibold text-foreground uppercase">{selectedVisitor.attendanceType?.replace('_', ' ') || 'in person'}</p>
                 </div>
                 <div>
+                  <span className="text-[10px] font-bold text-muted-foreground uppercase">Tickets Requested:</span>
+                  <p className="font-black text-amber-600 dark:text-amber-400">
+                    {Math.max(1, Number(selectedVisitor.ticketCount) || 1)}{' '}
+                    {Math.max(1, Number(selectedVisitor.ticketCount) || 1) === 1 ? 'Ticket' : 'Tickets'}
+                  </p>
+                </div>
+                <div>
+                  <span className="text-[10px] font-bold text-muted-foreground uppercase">Phone:</span>
+                  <p className="font-semibold text-foreground truncate">{selectedVisitor.phone || '—'}</p>
+                </div>
+                <div>
                   <span className="text-[10px] font-bold text-muted-foreground uppercase">Admission:</span>
                   <p className="font-semibold text-foreground uppercase">{selectedVisitor.checkInStatus?.replace('_', ' ')}</p>
                 </div>
@@ -1533,6 +1592,41 @@ export default function AdminVisitorsPage() {
                   <p className="font-semibold text-foreground truncate">{selectedVisitor.email}</p>
                 </div>
               </div>
+
+              {/* Additional Guests List (when > 1 ticket requested) */}
+              {Array.isArray(selectedVisitor.additionalAttendees) && selectedVisitor.additionalAttendees.length > 0 && (
+                <div className="text-left rounded-xl border border-amber-500/30 bg-amber-500/5 p-3.5 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-300 flex items-center gap-1">
+                      <Users className="h-3.5 w-3.5" />
+                      Additional Guests ({selectedVisitor.additionalAttendees.length})
+                    </span>
+                    <span className="text-[10px] font-bold text-muted-foreground">
+                      Total: {Math.max(1, Number(selectedVisitor.ticketCount) || 1)} Passes
+                    </span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {selectedVisitor.additionalAttendees.map((guest, idx) => (
+                      <div
+                        key={idx}
+                        className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-card border border-border text-xs"
+                      >
+                        <div className="min-w-0">
+                          <span className="text-[10px] font-bold text-muted-foreground mr-1.5">#{idx + 2}</span>
+                          <span className="font-bold text-foreground">{guest.name}</span>
+                        </div>
+                        <a
+                          href={`tel:${guest.phone}`}
+                          className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-primary hover:underline shrink-0"
+                        >
+                          <Phone className="h-3 w-3" />
+                          <span>{guest.phone}</span>
+                        </a>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Badge Footer Buttons */}
@@ -1709,9 +1803,25 @@ export default function AdminVisitorsPage() {
                     <tr key={u._id || idx} className="hover:bg-muted/20 transition-colors">
                       <td className="py-3 px-4 font-bold text-muted-foreground">{rowNum}</td>
                       <td className="py-3 px-4">
-                        <p className="font-bold text-foreground">{u.name || 'Visitor'}</p>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <p className="font-bold text-foreground">{u.name || 'Visitor'}</p>
+                          {Math.max(1, Number(u.ticketCount) || 1) > 1 && (
+                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-black bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                              <Ticket className="h-2.5 w-2.5" /> {Math.max(1, Number(u.ticketCount) || 1)} Tickets
+                            </span>
+                          )}
+                        </div>
                         {u.country && (
                           <p className="text-[10px] text-muted-foreground">{u.country}</p>
+                        )}
+                        {Array.isArray(u.additionalAttendees) && u.additionalAttendees.length > 0 && (
+                          <div className="mt-1 space-y-0.5 border-l-2 border-amber-400/60 pl-2">
+                            {u.additionalAttendees.map((g, gIdx) => (
+                              <p key={gIdx} className="text-[10px] text-amber-700 dark:text-amber-300 font-medium">
+                                #{gIdx + 2}: {g.name} ({g.phone})
+                              </p>
+                            ))}
+                          </div>
                         )}
                       </td>
                       <td className="py-3 px-4">

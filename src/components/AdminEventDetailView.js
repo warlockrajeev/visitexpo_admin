@@ -1990,14 +1990,28 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
                 )}
 
                 {/* Stats Preview Line */}
-                <div className="flex items-center gap-3 text-xs text-zinc-500 pt-1">
-                  <span>
-                    <strong className="text-zinc-900">0</strong> Interested
-                  </span>
-                  <span>
-                    <strong className="text-zinc-900">0</strong> Followers
-                  </span>
-                  <span className="text-[#FF2E63] font-semibold">View Attendee Directory →</span>
+                <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-500 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('engagements')}
+                    className="hover:text-zinc-900 transition-colors cursor-pointer"
+                  >
+                    <strong className="text-zinc-900">{(event?.liveStats?.interestedCount ?? 0).toLocaleString()}</strong> Interested
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('engagements')}
+                    className="hover:text-zinc-900 transition-colors cursor-pointer"
+                  >
+                    <strong className="text-zinc-900">{(event?.liveStats?.followersCount ?? 0).toLocaleString()}</strong> Followers
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('engagements')}
+                    className="text-[#FF2E63] font-semibold hover:underline cursor-pointer"
+                  >
+                    View Attendee Directory →
+                  </button>
                 </div>
               </div>
             </div>
@@ -2021,18 +2035,37 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
                 ))}
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center justify-center rounded-xl bg-[#FFCC00] px-5 py-2.5 text-xs font-extrabold text-zinc-950 shadow-2xs select-none">
-                  Interested
-                </span>
-                <span className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 px-4 py-2.5 text-xs font-bold text-white shadow-2xs select-none">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('engagements')}
+                  className="inline-flex items-center gap-1.5 justify-center rounded-xl bg-[#FFCC00] hover:bg-[#f2c200] px-4 py-2.5 text-xs font-extrabold text-zinc-950 shadow-2xs transition-colors cursor-pointer"
+                >
+                  <span>Interested</span>
+                  <span className="rounded-full bg-zinc-950/15 px-1.5 py-0.5 text-[10px] font-black">
+                    {(event?.liveStats?.interestedCount ?? 0).toLocaleString()}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('engagements')}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 px-4 py-2.5 text-xs font-bold text-white shadow-2xs transition-colors cursor-pointer"
+                >
                   <Bell className="h-3.5 w-3.5" />
                   <span>Follow Event</span>
-                  <span className="rounded-full bg-zinc-700 px-1.5 py-0.5 text-[10px]">0</span>
-                </span>
-                <span className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-2.5 text-xs font-bold text-zinc-900 select-none">
+                  <span className="rounded-full bg-zinc-700 px-1.5 py-0.5 text-[10px]">
+                    {(event?.liveStats?.followersCount ?? 0).toLocaleString()}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('engagements')}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 px-4 py-2.5 text-xs font-bold text-zinc-900 transition-colors cursor-pointer"
+                >
                   <span>Request Booth</span>
-                  <span className="rounded-full bg-zinc-900 text-white px-1.5 py-0.5 text-[10px]">0</span>
-                </span>
+                  <span className="rounded-full bg-zinc-900 text-white px-1.5 py-0.5 text-[10px]">
+                    {(event?.liveStats?.boothRequestsCount ?? 0).toLocaleString()}
+                  </span>
+                </button>
               </div>
             </div>
           </div>
@@ -2059,6 +2092,12 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
           <div className="flex items-center gap-5 min-w-max">
             {[
               { id: 'about', label: 'About' },
+              {
+                id: 'engagements',
+                label: `Engagements & Booths (${
+                  (event?.liveStats?.totalEngagedCount ?? 0) + (event?.liveStats?.boothRequestsCount ?? 0)
+                })`
+              },
               { id: 'virtual', label: 'Virtual Hub & Live Stream', dot: true },
               { id: 'deals', label: 'Ticketing & Deals' },
               { id: 'media', label: 'Media & Socials' },
@@ -3747,6 +3786,179 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
                 )}
               </div>
             )}
+
+            {activeTab === 'engagements' && (
+              <div className="space-y-5">
+                {/* Summary KPI Strip */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-2xs">
+                    <div className="text-[11px] font-bold uppercase text-zinc-500">Interested</div>
+                    <div className="text-2xl font-black text-zinc-950 mt-1">
+                      {(event?.liveStats?.interestedCount ?? 0).toLocaleString()}
+                    </div>
+                  </div>
+                  <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-2xs">
+                    <div className="text-[11px] font-bold uppercase text-zinc-500">Followers</div>
+                    <div className="text-2xl font-black text-zinc-950 mt-1">
+                      {(event?.liveStats?.followersCount ?? 0).toLocaleString()}
+                    </div>
+                  </div>
+                  <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-2xs">
+                    <div className="text-[11px] font-bold uppercase text-zinc-500">Booth Requests</div>
+                    <div className="text-2xl font-black text-[#FF2E63] mt-1">
+                      {(event?.liveStats?.boothRequestsCount ?? 0).toLocaleString()}
+                    </div>
+                  </div>
+                  <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-2xs">
+                    <div className="text-[11px] font-bold uppercase text-zinc-500">Visitor Passes</div>
+                    <div className="text-2xl font-black text-emerald-600 mt-1">
+                      {(event?.liveStats?.visitorPassRequestsCount ?? 0).toLocaleString()}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Interested & Followers List */}
+                <div className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 shadow-xs space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-100 pb-3">
+                    <h3 className="text-sm font-extrabold text-zinc-950 flex items-center gap-2">
+                      <Users className="h-4 w-4 text-[#FF2E63]" />
+                      Interested Users &amp; Followers ({(event?.liveEngagements || []).length})
+                    </h3>
+                    <Link
+                      href={`/attendees?slug=${encodeURIComponent(event?.slug || '')}`}
+                      className="text-xs font-bold text-[#FF2E63] hover:underline inline-flex items-center gap-1"
+                    >
+                      <span>Open Full Attendees Directory</span>
+                      <ExternalLink className="h-3 w-3" />
+                    </Link>
+                  </div>
+
+                  {(event?.liveEngagements || []).length === 0 ? (
+                    <p className="text-xs text-zinc-500 py-6 text-center">
+                      No interested users or followers recorded for this event yet.
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-zinc-100 max-h-[380px] overflow-y-auto">
+                      {(event.liveEngagements || []).map((eng) => {
+                        const isInt = Boolean(eng.isInterested || ['interested', 'both'].includes(eng.type));
+                        const isFol = Boolean(eng.isFollowed || ['follower', 'both'].includes(eng.type));
+                        return (
+                          <div key={eng._id} className="py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="font-bold text-zinc-900 flex items-center gap-1.5 flex-wrap">
+                                <span>{eng.userName}</span>
+                                {eng.isDummy && (
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase bg-amber-100 text-amber-800 border border-amber-300">
+                                    <Tag className="h-2.5 w-2.5" /> Dummy
+                                  </span>
+                                )}
+                              </div>
+                              {!eng.isDummy && (eng.userEmail || eng.userPhone || eng.userCompany) && (
+                                <div className="text-[11px] text-zinc-500 flex flex-wrap items-center gap-2">
+                                  {eng.userCompany && <span>{eng.userCompany}</span>}
+                                  {eng.userEmail && (
+                                    <span className="inline-flex items-center gap-1">
+                                      <Mail className="h-3 w-3 text-zinc-400" /> {eng.userEmail}
+                                    </span>
+                                  )}
+                                  {eng.userPhone && (
+                                    <span className="inline-flex items-center gap-1">
+                                      <Phone className="h-3 w-3 text-zinc-400" /> {eng.userPhone}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {isInt && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                  <CheckCircle2 className="h-3 w-3" /> {eng.isDummy ? 'Dummy Interest' : 'Interested'}
+                                </span>
+                              )}
+                              {isFol && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                                  <Bell className="h-3 w-3" /> {eng.isDummy ? 'Dummy Follow' : 'Follower'}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Booth Requests List */}
+                <div className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6 shadow-xs space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-100 pb-3">
+                    <h3 className="text-sm font-extrabold text-zinc-950 flex items-center gap-2">
+                      <Store className="h-4 w-4 text-[#FF2E63]" />
+                      Booth Requests ({event?.liveStats?.boothRequestsCount ?? 0})
+                    </h3>
+                    <Link
+                      href="/booth-requests"
+                      className="text-xs font-bold text-[#FF2E63] hover:underline inline-flex items-center gap-1"
+                    >
+                      <span>Manage All Booth Requests</span>
+                      <ExternalLink className="h-3 w-3" />
+                    </Link>
+                  </div>
+
+                  {(event?.liveBoothRequests || []).length === 0 ? (
+                    <p className="text-xs text-zinc-500 py-6 text-center">
+                      No booth or stall booking requests submitted for this event yet.
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-zinc-100 max-h-[380px] overflow-y-auto">
+                      {(event.liveBoothRequests || []).map((req) => (
+                        <div key={req._id} className="py-3 flex flex-wrap items-start justify-between gap-3 text-xs">
+                          <div className="min-w-0 space-y-1">
+                            <div className="font-bold text-zinc-900 flex items-center gap-2 flex-wrap">
+                              <span>{req.name}</span>
+                              {req.company && (
+                                <span className="text-[11px] font-semibold text-zinc-500">• {req.company}</span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-zinc-500 flex flex-wrap items-center gap-2.5">
+                              {req.email && (
+                                <span className="inline-flex items-center gap-1">
+                                  <Mail className="h-3 w-3 text-zinc-400" /> {req.email}
+                                </span>
+                              )}
+                              {req.phone && (
+                                <span className="inline-flex items-center gap-1">
+                                  <Phone className="h-3 w-3 text-zinc-400" /> {req.phone}
+                                </span>
+                              )}
+                              {(req.stallType || req.stallSize) && (
+                                <span className="px-2 py-0.5 rounded bg-zinc-100 text-zinc-700 font-semibold">
+                                  {[req.stallType, req.stallSize].filter(Boolean).join(' • ')}
+                                </span>
+                              )}
+                            </div>
+                            {req.message && (
+                              <p className="text-[11px] text-zinc-600 line-clamp-2">{req.message}</p>
+                            )}
+                          </div>
+
+                          <div className="flex flex-col items-end gap-1 shrink-0">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-indigo-50 text-indigo-700 border border-indigo-200">
+                              {req.status || 'pending'}
+                            </span>
+                            {req.createdAt && (
+                              <span className="text-[10px] text-zinc-400">
+                                {new Date(req.createdAt).toLocaleDateString()}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* =============================================================== */}
@@ -3818,9 +4030,13 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
                 </div>
               )}
 
-              <div className="w-full rounded-xl bg-[#FFCC00] py-3 text-center text-xs font-extrabold text-zinc-950 shadow-2xs select-none">
-                Request Visitor Pass (0)
-              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('engagements')}
+                className="w-full rounded-xl bg-[#FFCC00] hover:bg-[#f2c200] py-3 text-center text-xs font-extrabold text-zinc-950 shadow-2xs transition-colors cursor-pointer"
+              >
+                Request Visitor Pass ({(event?.liveStats?.visitorPassRequestsCount ?? 0).toLocaleString()})
+              </button>
             </div>
 
             {/* Admin-Only Organiser Details & Visibility Control Card */}

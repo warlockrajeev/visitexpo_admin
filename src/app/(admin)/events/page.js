@@ -7,12 +7,13 @@
  * and automatic two-way synchronization with WordPress (visitexpo.in).
  */
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import axios from 'axios';
 import { useAuth } from '../../../context/AuthContext.js';
 import Pagination from '../../../components/Pagination.js';
+import SearchableSelect from '../../../components/SearchableSelect.js';
 import {
   Calendar,
   Building2,
@@ -42,7 +43,9 @@ import {
   DollarSign,
   Ticket,
   SlidersHorizontal,
-  ChevronDown
+  ChevronDown,
+  ArrowUpDown,
+  RotateCcw
 } from 'lucide-react';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
@@ -240,11 +243,119 @@ export default function AdminEventsPage() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
+  const [yearFilter, setYearFilter] = useState('all');
+  const [monthFilter, setMonthFilter] = useState('all');
+  const [venueFilter, setVenueFilter] = useState('all');
+  const [cityFilter, setCityFilter] = useState('all');
+  const [countryFilter, setCountryFilter] = useState('all');
+  const [wpSyncFilter, setWpSyncFilter] = useState('all');
+  const [sortBy, setSortBy] = useState('updated_desc');
+  const [itemsPerPage, setItemsPerPage] = useState(10);
   const [viewMode, setViewMode] = useState('table'); // 'table' | 'grid'
   const [currentPage, setCurrentPage] = useState(1);
   const [paginationInfo, setPaginationInfo] = useState({ total: 0, pages: 1 });
-  const itemsPerPage = 10;
   const fetchRequestIdRef = useRef(0);
+
+  // Dynamic Filter Facets (all categories, years, venues, cities, countries from DB + WP taxonomies)
+  const [facets, setFacets] = useState({
+    categories: CATEGORIES_LIST,
+    years: [],
+    venues: [],
+    cities: [],
+    countries: []
+  });
+
+  useEffect(() => {
+    if (!accessToken) return;
+    let mounted = true;
+    const loadFacets = async () => {
+      try {
+        const res = await axios.get(`${API_URL}/admin/events/facets`, {
+          headers: { Authorization: `Bearer ${accessToken}` }
+        });
+        if (mounted && res.data?.success && res.data?.data) {
+          const d = res.data.data;
+          setFacets({
+            categories: Array.isArray(d.categories) && d.categories.length > 0 ? d.categories : CATEGORIES_LIST,
+            years: Array.isArray(d.years) ? d.years : [],
+            venues: Array.isArray(d.venues) ? d.venues : [],
+            cities: Array.isArray(d.cities) ? d.cities : [],
+            countries: Array.isArray(d.countries) ? d.countries : []
+          });
+        }
+      } catch (err) {
+        console.warn('Could not load event filter facets:', err?.message);
+      }
+    };
+    loadFacets();
+    return () => {
+      mounted = false;
+    };
+  }, [accessToken]);
+
+  const categoryFilterOptions = useMemo(
+    () => [
+      { value: 'all', label: `All Categories (${facets.categories.length})` },
+      ...facets.categories.map((c) => ({ value: c, label: c }))
+    ],
+    [facets.categories]
+  );
+
+  const editCategoryOptions = useMemo(
+    () => facets.categories.map((c) => ({ value: c, label: c })),
+    [facets.categories]
+  );
+
+  const venueFilterOptions = useMemo(
+    () => [
+      { value: 'all', label: 'All Venues' },
+      ...facets.venues.map((v) => ({ value: v, label: v }))
+    ],
+    [facets.venues]
+  );
+
+  const cityFilterOptions = useMemo(
+    () => [
+      { value: 'all', label: 'All Cities' },
+      ...facets.cities.map((c) => ({ value: c, label: c }))
+    ],
+    [facets.cities]
+  );
+
+  const countryFilterOptions = useMemo(
+    () => [
+      { value: 'all', label: 'All Countries' },
+      ...facets.countries.map((c) => ({ value: c, label: c }))
+    ],
+    [facets.countries]
+  );
+
+  const hasActiveFilters =
+    statusFilter !== 'all' ||
+    categoryFilter !== 'all' ||
+    yearFilter !== 'all' ||
+    monthFilter !== 'all' ||
+    venueFilter !== 'all' ||
+    cityFilter !== 'all' ||
+    countryFilter !== 'all' ||
+    wpSyncFilter !== 'all' ||
+    sortBy !== 'updated_desc' ||
+    Boolean(debouncedSearch);
+
+  const handleResetAllFilters = () => {
+    setSearchQuery('');
+    setDebouncedSearch('');
+    setStatusFilter('all');
+    setCategoryFilter('all');
+    setYearFilter('all');
+    setMonthFilter('all');
+    setVenueFilter('all');
+    setCityFilter('all');
+    setCountryFilter('all');
+    setWpSyncFilter('all');
+    setSortBy('updated_desc');
+    setCurrentPage(1);
+  };
 
   // Edit Drawer state
   const [isEditOpen, setIsEditOpen] = useState(false);
@@ -275,7 +386,21 @@ export default function AdminEventsPage() {
     const reqId = ++fetchRequestIdRef.current;
     let paintedFromCache = silent;
 
-    if (useCacheForInstantPaint && currentPage === 1 && statusFilter === 'all' && categoryFilter === 'all' && !debouncedSearch) {
+    const isDefaultUnfiltered =
+      currentPage === 1 &&
+      itemsPerPage === 10 &&
+      statusFilter === 'all' &&
+      categoryFilter === 'all' &&
+      yearFilter === 'all' &&
+      monthFilter === 'all' &&
+      venueFilter === 'all' &&
+      cityFilter === 'all' &&
+      countryFilter === 'all' &&
+      wpSyncFilter === 'all' &&
+      sortBy === 'updated_desc' &&
+      !debouncedSearch;
+
+    if (useCacheForInstantPaint && isDefaultUnfiltered) {
       try {
         if (typeof window !== 'undefined') {
           const cached = sessionStorage.getItem('visitexpo_admin_events_cache');
@@ -309,6 +434,13 @@ export default function AdminEventsPage() {
           limit: itemsPerPage,
           status: statusFilter,
           category: categoryFilter,
+          year: yearFilter,
+          month: monthFilter,
+          venue: venueFilter,
+          city: cityFilter,
+          country: countryFilter,
+          wpSync: wpSyncFilter,
+          sort: sortBy,
           search: debouncedSearch
         },
         headers: { Authorization: `Bearer ${accessToken}` }
@@ -329,7 +461,7 @@ export default function AdminEventsPage() {
           setStats(res.data.data.stats);
         }
         // Only cache the default unfiltered first page in sessionStorage
-        if (currentPage === 1 && statusFilter === 'all' && categoryFilter === 'all' && !debouncedSearch) {
+        if (isDefaultUnfiltered) {
           try {
             if (typeof window !== 'undefined') {
               sessionStorage.setItem('visitexpo_admin_events_cache', JSON.stringify({
@@ -356,7 +488,21 @@ export default function AdminEventsPage() {
         setRefreshing(false);
       }
     }
-  }, [accessToken, currentPage, itemsPerPage, statusFilter, categoryFilter, debouncedSearch]);
+  }, [
+    accessToken,
+    currentPage,
+    itemsPerPage,
+    statusFilter,
+    categoryFilter,
+    yearFilter,
+    monthFilter,
+    venueFilter,
+    cityFilter,
+    countryFilter,
+    wpSyncFilter,
+    sortBy,
+    debouncedSearch
+  ]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -781,28 +927,130 @@ export default function AdminEventsPage() {
             )}
           </div>
 
-          {/* Category Dropdown */}
-          <div className="flex items-center gap-2">
-            <select
+          {/* Searchable All-Categories Dropdown */}
+          <div className="w-full md:w-72 shrink-0">
+            <SearchableSelect
+              options={categoryFilterOptions}
               value={categoryFilter}
-              onChange={(e) => {
-                setCategoryFilter(e.target.value);
+              onChange={(val) => {
+                setCategoryFilter(val || 'all');
                 setCurrentPage(1);
               }}
-              className="rounded-xl border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 cursor-pointer"
+              placeholder="All Categories"
+              searchPlaceholder="Search all categories..."
+              align="right"
+              className="!rounded-xl !border-border !bg-background !px-3 !py-2 !text-xs !font-semibold !text-foreground"
+            />
+          </div>
+        </div>
+
+        {/* Advanced Filters & Sorting Row (Year, Month, Venue, City, Country, WP Sync, Sort) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 pt-1">
+          {/* Year / Timeline Filter */}
+          <select
+            value={yearFilter}
+            onChange={(e) => {
+              setYearFilter(e.target.value);
+              setCurrentPage(1);
+            }}
+            className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 cursor-pointer"
+          >
+            <option value="all">All Years / Dates</option>
+            <option value="upcoming">Upcoming Events</option>
+            <option value="past">Past / Concluded</option>
+            <option value="tba">Dates TBA (No Date)</option>
+            {facets.years.map((y) => (
+              <option key={y.year} value={String(y.year)}>
+                Year {y.year} ({y.count.toLocaleString()})
+              </option>
+            ))}
+          </select>
+
+          {/* Month Filter */}
+          <select
+            value={monthFilter}
+            onChange={(e) => {
+              setMonthFilter(e.target.value);
+              setCurrentPage(1);
+            }}
+            className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 cursor-pointer"
+          >
+            <option value="all">All Months</option>
+            {[
+              'January', 'February', 'March', 'April', 'May', 'June',
+              'July', 'August', 'September', 'October', 'November', 'December'
+            ].map((mName, idx) => (
+              <option key={mName} value={String(idx + 1)}>
+                {mName}
+              </option>
+            ))}
+          </select>
+
+          {/* Searchable Venue Dropdown */}
+          <SearchableSelect
+            options={venueFilterOptions}
+            value={venueFilter}
+            onChange={(val) => {
+              setVenueFilter(val || 'all');
+              setCurrentPage(1);
+            }}
+            placeholder="All Venues"
+            searchPlaceholder="Search venues..."
+            className="!rounded-xl !border-border !bg-background !px-3 !py-2 !text-xs !font-semibold !text-foreground"
+          />
+
+          {/* Searchable City Dropdown */}
+          <SearchableSelect
+            options={cityFilterOptions}
+            value={cityFilter}
+            onChange={(val) => {
+              setCityFilter(val || 'all');
+              setCurrentPage(1);
+            }}
+            placeholder="All Cities"
+            searchPlaceholder="Search cities..."
+            className="!rounded-xl !border-border !bg-background !px-3 !py-2 !text-xs !font-semibold !text-foreground"
+          />
+
+          {/* Searchable Country Dropdown */}
+          <SearchableSelect
+            options={countryFilterOptions}
+            value={countryFilter}
+            onChange={(val) => {
+              setCountryFilter(val || 'all');
+              setCurrentPage(1);
+            }}
+            placeholder="All Countries"
+            searchPlaceholder="Search countries..."
+            className="!rounded-xl !border-border !bg-background !px-3 !py-2 !text-xs !font-semibold !text-foreground"
+          />
+
+          {/* Sort By Dropdown */}
+          <div className="relative flex items-center">
+            <ArrowUpDown className="h-3.5 w-3.5 text-muted-foreground absolute left-3 pointer-events-none" />
+            <select
+              value={sortBy}
+              onChange={(e) => {
+                setSortBy(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="w-full rounded-xl border border-border bg-background pl-8 pr-3 py-2 text-xs font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 cursor-pointer"
+              title="Sort events"
             >
-              <option value="all">All Categories</option>
-              {CATEGORIES_LIST.map((cat, idx) => (
-                <option key={idx} value={cat}>
-                  {cat}
-                </option>
-              ))}
+              <option value="updated_desc">Sort: Recently Updated</option>
+              <option value="created_desc">Sort: Newest Created</option>
+              <option value="date_asc">Sort: Event Date (Earliest)</option>
+              <option value="date_desc">Sort: Event Date (Latest)</option>
+              <option value="title_asc">Sort: Title (A – Z)</option>
+              <option value="title_desc">Sort: Title (Z – A)</option>
+              <option value="city_asc">Sort: City (A – Z)</option>
+              <option value="venue_asc">Sort: Venue (A – Z)</option>
             </select>
           </div>
         </div>
 
-        {/* Status Filter Tabs */}
-        <div className="flex items-center justify-between border-t border-border/60 pt-3">
+        {/* Status Filter Tabs, WP Sync & Active Filters Reset */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-3">
           <div className="flex flex-wrap items-center gap-1.5">
             {[
               { id: 'all', label: 'All Events', count: stats.totalEvents },
@@ -830,11 +1078,52 @@ export default function AdminEventsPage() {
                 </span>
               </button>
             ))}
+
+            {/* WP Sync Quick Filter */}
+            <select
+              value={wpSyncFilter}
+              onChange={(e) => {
+                setWpSyncFilter(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="ml-1 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-semibold text-foreground cursor-pointer"
+            >
+              <option value="all">WP Sync: All</option>
+              <option value="synced">WP Synced Only</option>
+              <option value="unsynced">Not Synced to WP</option>
+            </select>
           </div>
 
-          <span className="text-xs text-muted-foreground font-medium">
-            Showing <strong className="text-foreground">{paginationInfo.total.toLocaleString()}</strong> matching events
-          </span>
+          <div className="flex flex-wrap items-center gap-2.5">
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={handleResetAllFilters}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 text-[11px] font-bold transition-colors cursor-pointer"
+              >
+                <RotateCcw className="h-3 w-3" />
+                <span>Reset Filters</span>
+              </button>
+            )}
+
+            <select
+              value={itemsPerPage}
+              onChange={(e) => {
+                setItemsPerPage(Number(e.target.value) || 10);
+                setCurrentPage(1);
+              }}
+              className="rounded-lg border border-border bg-background px-2 py-1 text-[11px] font-semibold text-foreground cursor-pointer"
+              title="Events per page"
+            >
+              <option value={10}>10 / page</option>
+              <option value={25}>25 / page</option>
+              <option value={50}>50 / page</option>
+            </select>
+
+            <span className="text-xs text-muted-foreground font-medium">
+              Showing <strong className="text-foreground">{paginationInfo.total.toLocaleString()}</strong> matching events
+            </span>
+          </div>
         </div>
       </div>
 
@@ -852,8 +1141,18 @@ export default function AdminEventsPage() {
             </div>
             <h3 className="text-sm font-bold text-foreground">No events found</h3>
             <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-              No events matched your current search and filter criteria. Try clearing search keywords or selecting &quot;All Events&quot;.
+              No events matched your current search and filter criteria. Try clearing search keywords or resetting filters.
             </p>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={handleResetAllFilters}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 transition-colors cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>Reset All Filters</span>
+              </button>
+            )}
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -1195,18 +1494,16 @@ export default function AdminEventsPage() {
                     <label className="block text-xs font-bold text-muted-foreground uppercase mb-1">
                       Primary Category
                     </label>
-                    <select
-                      name="category"
+                    <SearchableSelect
+                      options={editCategoryOptions}
                       value={editingEvent.category}
-                      onChange={handleEditChange}
-                      className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 cursor-pointer"
-                    >
-                      {CATEGORIES_LIST.map((cat, idx) => (
-                        <option key={idx} value={cat}>
-                          {cat}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(val) =>
+                        setEditingEvent((prev) => ({ ...prev, category: val || prev.category }))
+                      }
+                      placeholder="Select category..."
+                      searchPlaceholder="Search all categories..."
+                      className="!rounded-xl !border-border !bg-background !px-3.5 !py-2.5 !text-xs !text-foreground"
+                    />
                   </div>
 
                   <div>
