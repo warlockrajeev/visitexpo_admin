@@ -72,6 +72,7 @@ export default function AttendeesAndFollowersPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedEventSlug, setSelectedEventSlug] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all'); // 'all' | 'Trade Buyer' | 'VIP Delegate' | 'Exhibitor & Brand'
+  const [dummyFilter, setDummyFilter] = useState('all'); // 'all' | 'real' | 'dummy'
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [viewMode, setViewMode] = useState('table'); // 'table' | 'cards'
   const [page, setPage] = useState(1);
@@ -108,6 +109,9 @@ export default function AttendeesAndFollowersPage() {
       }
       if (activeTab !== 'all') {
         params.append('tab', activeTab);
+      }
+      if (dummyFilter !== 'all') {
+        params.append('dummyFilter', dummyFilter);
       }
       if (searchQuery.trim()) {
         params.append('search', searchQuery.trim());
@@ -149,7 +153,7 @@ export default function AttendeesAndFollowersPage() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [selectedEventSlug, activeTab, page, searchQuery, showToast]);
+  }, [selectedEventSlug, activeTab, dummyFilter, page, searchQuery, showToast]);
 
   useEffect(() => {
     try {
@@ -239,10 +243,12 @@ export default function AttendeesAndFollowersPage() {
   const filteredAttendees = useMemo(() => {
     return attendees.filter((att) => {
       if (typeFilter !== 'all' && att.type !== typeFilter) return false;
+      if (dummyFilter === 'dummy' && !att.isDummy) return false;
+      if (dummyFilter === 'real' && att.isDummy) return false;
       if (verifiedOnly && !att.verified) return false;
       return true;
     });
-  }, [attendees, typeFilter, verifiedOnly]);
+  }, [attendees, typeFilter, dummyFilter, verifiedOnly]);
 
   // Export Attendees to CSV
   const handleExportCSV = () => {
@@ -603,7 +609,7 @@ export default function AttendeesAndFollowersPage() {
         {/* Filter Bar */}
         <div className="grid sm:grid-cols-12 gap-3 items-center">
           {/* Search */}
-          <div className="sm:col-span-6 relative">
+          <div className="sm:col-span-4 relative">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <input
               type="text"
@@ -628,6 +634,22 @@ export default function AttendeesAndFollowersPage() {
               <option value="Trade Buyer">Trade Buyers</option>
               <option value="VIP Delegate">VIP Delegates</option>
               <option value="Exhibitor & Brand">Exhibitors &amp; Brands</option>
+            </select>
+          </div>
+
+          {/* Real vs Dummy Source Filter */}
+          <div className="sm:col-span-2">
+            <select
+              value={dummyFilter}
+              onChange={(e) => {
+                setPage(1);
+                setDummyFilter(e.target.value);
+              }}
+              className="w-full px-3 py-2.5 text-xs rounded-xl border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer font-semibold"
+            >
+              <option value="all">All (Real + Dummy)</option>
+              <option value="real">Real Users Only</option>
+              <option value="dummy">Dummy Only</option>
             </select>
           </div>
 
@@ -709,13 +731,18 @@ export default function AttendeesAndFollowersPage() {
                         <div className="min-w-0">
                           <div className="font-bold text-foreground truncate flex items-center gap-1.5">
                             <span>{att.name}</span>
-                            {att.isLiveUser && (
+                            {att.isDummy ? (
+                              <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/40 flex items-center gap-1 shrink-0">
+                                <Tag className="h-2.5 w-2.5" />
+                                Dummy
+                              </span>
+                            ) : att.isLiveUser ? (
                               <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 flex items-center gap-1 shrink-0">
                                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
                                 Live User
                               </span>
-                            )}
-                            {att.verified && !att.isLiveUser && (
+                            ) : null}
+                            {att.verified && !att.isLiveUser && !att.isDummy && (
                               <ShieldCheck className="h-3 w-3 text-blue-500 shrink-0" title="Verified Profile" />
                             )}
                           </div>
@@ -767,17 +794,17 @@ export default function AttendeesAndFollowersPage() {
 
                     {/* Engagement Status */}
                     <td className="py-3.5 px-4">
-                      <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-1">
                         {att.isInterested && (
                           <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-md">
                             <CheckCircle2 className="h-3 w-3" />
-                            <span>Interested</span>
+                            <span>{att.isDummy ? 'Dummy Interest' : 'Interested'}</span>
                           </span>
                         )}
                         {att.isFollower && (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-blue-600 dark:text-blue-400 bg-blue-500/10 px-2 py-0.5 rounded-md ml-1">
+                          <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-blue-600 dark:text-blue-400 bg-blue-500/10 px-2 py-0.5 rounded-md">
                             <Bell className="h-3 w-3" />
-                            <span>Follower</span>
+                            <span>{att.isDummy ? 'Dummy Follow' : 'Follower'}</span>
                           </span>
                         )}
                       </div>
@@ -785,16 +812,27 @@ export default function AttendeesAndFollowersPage() {
 
                     {/* Contact info */}
                     <td className="py-3.5 px-4">
-                      <div className="space-y-0.5">
-                        <a href={`mailto:${att.email}`} className="text-[11px] text-primary hover:underline flex items-center gap-1 truncate max-w-[140px]">
-                          <Mail className="h-3 w-3 shrink-0" />
-                          <span className="truncate">{att.email}</span>
-                        </a>
-                        <a href={`tel:${att.phone}`} className="text-[10px] text-muted-foreground hover:text-foreground flex items-center gap-1">
-                          <Phone className="h-2.5 w-2.5 shrink-0" />
-                          <span>{att.phone}</span>
-                        </a>
-                      </div>
+                      {att.isDummy ? (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/25 px-2 py-0.5 rounded-md">
+                          <Tag className="h-2.5 w-2.5" />
+                          <span>Dummy (Name Only)</span>
+                        </span>
+                      ) : (
+                        <div className="space-y-0.5">
+                          {att.email && (
+                            <a href={`mailto:${att.email}`} className="text-[11px] text-primary hover:underline flex items-center gap-1 truncate max-w-[140px]">
+                              <Mail className="h-3 w-3 shrink-0" />
+                              <span className="truncate">{att.email}</span>
+                            </a>
+                          )}
+                          {att.phone && (
+                            <a href={`tel:${att.phone}`} className="text-[10px] text-muted-foreground hover:text-foreground flex items-center gap-1">
+                              <Phone className="h-2.5 w-2.5 shrink-0" />
+                              <span>{att.phone}</span>
+                            </a>
+                          )}
+                        </div>
+                      )}
                     </td>
 
                     {/* Actions */}
@@ -844,13 +882,18 @@ export default function AttendeesAndFollowersPage() {
                       <div className="min-w-0">
                         <div className="font-extrabold text-xs sm:text-sm text-foreground truncate flex items-center gap-1.5">
                           <span>{att.name}</span>
-                          {att.isLiveUser && (
+                          {att.isDummy ? (
+                            <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/40 flex items-center gap-1 shrink-0">
+                              <Tag className="h-2.5 w-2.5" />
+                              Dummy
+                            </span>
+                          ) : att.isLiveUser ? (
                             <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 flex items-center gap-1 shrink-0">
                               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
                               Live User
                             </span>
-                          )}
-                          {att.verified && !att.isLiveUser && (
+                          ) : null}
+                          {att.verified && !att.isLiveUser && !att.isDummy && (
                             <ShieldCheck className="h-3.5 w-3.5 text-blue-500 shrink-0" />
                           )}
                         </div>
@@ -962,12 +1005,17 @@ export default function AttendeesAndFollowersPage() {
                 <div>
                   <div className="flex items-center gap-2">
                     <h3 className="text-base font-extrabold text-foreground">{selectedAttendee.name}</h3>
-                    {selectedAttendee.verified && (
+                    {selectedAttendee.isDummy ? (
+                      <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/40 flex items-center gap-1">
+                        <Tag className="h-3 w-3" />
+                        <span>Dummy Engagement</span>
+                      </span>
+                    ) : selectedAttendee.verified ? (
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 flex items-center gap-1">
                         <ShieldCheck className="h-3 w-3" />
                         <span>Verified B2B Profile</span>
                       </span>
-                    )}
+                    ) : null}
                   </div>
                   <p className="text-xs font-semibold text-foreground/90">{selectedAttendee.designation}</p>
                   <p className="text-xs text-muted-foreground">{selectedAttendee.company} • {selectedAttendee.city}, {selectedAttendee.country}</p>

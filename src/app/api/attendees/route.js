@@ -120,6 +120,7 @@ export async function GET(request) {
     const { searchParams } = new URL(request.url);
     const slugFilter = (searchParams.get('slug') || searchParams.get('eventId') || '').toLowerCase().trim();
     const tab = (searchParams.get('tab') || 'all').toLowerCase().trim(); // all | interested | followers | buyers | exhibitors
+    const dummyFilter = (searchParams.get('dummyFilter') || 'all').toLowerCase().trim(); // all | real | dummy
     const search = (searchParams.get('search') || '').toLowerCase().trim();
     const page = parseInt(searchParams.get('page') || '1', 10);
     const limit = parseInt(searchParams.get('limit') || '50', 10);
@@ -131,10 +132,14 @@ export async function GET(request) {
     let backendKpis = null;
 
     try {
+      const dummyParam = dummyFilter && dummyFilter !== 'all' ? `&dummyFilter=${encodeURIComponent(dummyFilter)}` : '';
       const engUrl = slugFilter && slugFilter !== 'all'
-        ? `${SERVER_API_URL}/engagements/all?slug=${encodeURIComponent(slugFilter)}&limit=500`
-        : `${SERVER_API_URL}/engagements/all?limit=500`;
-      const engRes = await fetch(engUrl, { cache: 'no-store' });
+        ? `${SERVER_API_URL}/engagements/all?slug=${encodeURIComponent(slugFilter)}&limit=500${dummyParam}`
+        : `${SERVER_API_URL}/engagements/all?limit=500${dummyParam}`;
+      const engRes = await fetch(engUrl, {
+        cache: 'no-store',
+        headers: { 'x-admin-proxy': 'visitexpo-admin' }
+      });
       if (engRes.ok) {
         const engJson = await engRes.json();
         if (engJson?.success && Array.isArray(engJson.data?.engagements)) {
@@ -147,34 +152,42 @@ export async function GET(request) {
     }
 
     // Transform raw engagements to attendee directory cards
-    const realAttendees = rawEngagements.map(e => ({
-      id: String(e._id),
-      name: e.userName,
-      designation: e.userDesignation || (e.userRole === 'visitor' ? 'Trade Delegate' : 'Industry Representative'),
-      company: e.userCompany || 'Registered Professional',
-      city: e.eventCity || 'India',
-      country: e.eventCountry || 'India',
-      avatar: e.userAvatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(e.userName)}&background=FF2E63&color=fff`,
-      email: e.userEmail,
-      phone: e.userPhone || '+91 98000 00000',
-      type: e.userRole === 'exhibitor' ? 'Exhibitor & Brand' : (e.type === 'follower' ? 'Event Follower' : 'Trade Buyer'),
-      status: e.type === 'both' ? 'Interested & Follower' : e.type === 'follower' ? 'Following Expo' : 'Confirmed Interested',
-      isInterested: e.type === 'interested' || e.type === 'both',
-      isFollower: e.type === 'follower' || e.type === 'both',
-      verified: true,
-      isLiveUser: true,
-      objective: e.objective || `Participating in ${e.eventTitle} for networking and procurement opportunities.`,
-      registeredTime: new Date(e.createdAt).toLocaleDateString() + ' (Live User)',
-      event: {
-        id: e.eventId || e.eventSlug,
-        title: e.eventTitle,
-        slug: e.eventSlug,
-        city: e.eventCity || 'India',
-        venue: e.eventVenue || 'Exhibition Grounds',
-        dates: e.eventDates || '2026 Edition',
-        category: e.eventCategory || 'Trade Fair'
-      }
-    }));
+    const realAttendees = rawEngagements.map(e => {
+      const isDummy =
+        Boolean(e.isDummy) ||
+        String(e.userEmail || '').toLowerCase().endsWith('@dummy.visitexpo.internal');
+      return {
+        id: String(e._id),
+        name: e.userName,
+        designation: isDummy
+          ? 'Dummy Engagement'
+          : (e.userDesignation || (e.userRole === 'visitor' ? 'Trade Delegate' : 'Industry Representative')),
+        company: isDummy ? 'Admin Rapid Created' : (e.userCompany || 'Registered Professional'),
+        city: e.userCity || e.eventCity || 'India',
+        country: e.userCountry || e.eventCountry || 'India',
+        avatar: e.userAvatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(e.userName)}&background=${isDummy ? '7c3aed' : 'FF2E63'}&color=fff`,
+        email: isDummy ? '' : (e.userEmail || ''),
+        phone: isDummy ? '' : (e.userPhone || ''),
+        type: e.userRole === 'exhibitor' ? 'Exhibitor & Brand' : (e.type === 'follower' ? 'Event Follower' : 'Trade Buyer'),
+        status: e.type === 'both' ? 'Interested & Follower' : e.type === 'follower' ? 'Following Expo' : 'Confirmed Interested',
+        isInterested: Boolean(e.isInterested || e.type === 'interested' || e.type === 'both'),
+        isFollower: Boolean(e.isFollowed || e.type === 'follower' || e.type === 'both'),
+        verified: !isDummy,
+        isLiveUser: !isDummy,
+        isDummy,
+        objective: e.objective || `Participating in ${e.eventTitle} for networking and procurement opportunities.`,
+        registeredTime: new Date(e.createdAt).toLocaleDateString() + (isDummy ? ' (Dummy)' : ' (Live User)'),
+        event: {
+          id: e.eventId || e.eventSlug,
+          title: e.eventTitle,
+          slug: e.eventSlug,
+          city: e.eventCity || 'India',
+          venue: e.eventVenue || 'Exhibition Grounds',
+          dates: e.eventDates || '2026 Edition',
+          category: e.eventCategory || 'Trade Fair'
+        }
+      };
+    });
 
     // Calculate real dynamic counts per event
     const countsBySlug = {};

@@ -42,7 +42,12 @@ import {
   ArrowRight,
   Briefcase,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  Heart,
+  Bell,
+  Tag,
+  Calendar,
+  X
 } from 'lucide-react';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
@@ -125,7 +130,7 @@ export default function RapidCreationPage() {
   const { accessToken } = useAuth();
 
   // Mode Selection
-  const [creationMode, setCreationMode] = useState('single'); // 'single' | 'bulk'
+  const [creationMode, setCreationMode] = useState('single'); // 'single' | 'bulk' | 'engagements'
 
   // Single Form State
   const [selectedRole, setSelectedRole] = useState('organizer');
@@ -135,6 +140,27 @@ export default function RapidCreationPage() {
   // Bulk Form State
   const [bulkRole, setBulkRole] = useState('organizer');
   const [bulkCount, setBulkCount] = useState(5);
+
+  // Dummy Followers & Interested Generator State
+  const [allEventsList, setAllEventsList] = useState([]);
+  const [loadingEventsList, setLoadingEventsList] = useState(false);
+  const [eventSearchInput, setEventSearchInput] = useState('');
+  const [eventDropdownOpen, setEventDropdownOpen] = useState(false);
+  const [selectedTargetEvent, setSelectedTargetEvent] = useState(null);
+  const [dummyEngType, setDummyEngType] = useState('interested'); // 'interested' | 'follower' | 'both'
+  const [dummyEngCount, setDummyEngCount] = useState(10);
+  const [dummyCustomNames, setDummyCustomNames] = useState('');
+  const [creatingDummyEngs, setCreatingDummyEngs] = useState(false);
+  const [dummyEngagements, setDummyEngagements] = useState([]);
+  const [dummyEngCounts, setDummyEngCounts] = useState({ totalDummy: 0, dummyInterested: 0, dummyFollowers: 0, affectedEvents: 0 });
+  const [loadingDummyEngs, setLoadingDummyEngs] = useState(false);
+  const [dummyEngSearch, setDummyEngSearch] = useState('');
+  const [dummyEngFilterType, setDummyEngFilterType] = useState('all');
+  const [dummyEngPage, setDummyEngPage] = useState(1);
+  const [dummyEngTotalPages, setDummyEngTotalPages] = useState(1);
+  const [dummyEngTotal, setDummyEngTotal] = useState(0);
+  const [deletingDummyEngId, setDeletingDummyEngId] = useState(null);
+  const [clearingDummyEngs, setClearingDummyEngs] = useState(false);
 
   // Users Directory State
   const [users, setUsers] = useState([]);
@@ -363,6 +389,166 @@ export default function RapidCreationPage() {
     }
   };
 
+  // Fetch All Events for Dummy Followers & Interested Selector
+  const fetchEventsForSelector = async () => {
+    if (allEventsList.length > 0 || loadingEventsList) return;
+    setLoadingEventsList(true);
+    try {
+      const res = await axios.get(`${API_URL}/events/all-directory`, {
+        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {}
+      });
+      const list = res.data?.events || res.data?.data?.events || [];
+      if (Array.isArray(list)) {
+        setAllEventsList(
+          list.map((e) => ({
+            id: String(e._id || e.id || e.slug),
+            slug: String(e.slug || e._id || e.id),
+            title: String(e.title || 'Untitled Event'),
+            city: String(e.city || 'India'),
+            dates: String(e.dates || '')
+          }))
+        );
+      }
+    } catch (err) {
+      console.warn('Could not load events list for dummy engagements:', err?.message);
+    } finally {
+      setLoadingEventsList(false);
+    }
+  };
+
+  // Fetch Dummy Followers & Interested Directory
+  const fetchDummyEngagements = async (opts = {}) => {
+    if (!accessToken) return;
+    const pg = opts.page ?? dummyEngPage;
+    const tp = opts.type ?? dummyEngFilterType;
+    const sq = opts.search ?? dummyEngSearch;
+    setLoadingDummyEngs(true);
+    try {
+      const params = new URLSearchParams({
+        page: String(pg),
+        limit: '20',
+        type: tp
+      });
+      if (sq && sq.trim()) params.append('search', sq.trim());
+      const res = await axios.get(`${API_URL}/admin/rapid-engagements?${params.toString()}`, {
+        headers: { Authorization: `Bearer ${accessToken}` }
+      });
+      if (res.data?.success) {
+        setDummyEngagements(res.data.engagements || []);
+        setDummyEngTotal(res.data.total || 0);
+        setDummyEngTotalPages(res.data.pages || 1);
+        if (res.data.counts) setDummyEngCounts(res.data.counts);
+      }
+    } catch (err) {
+      console.warn('Could not fetch dummy engagements:', err?.message);
+    } finally {
+      setLoadingDummyEngs(false);
+    }
+  };
+
+  useEffect(() => {
+    if (accessToken) {
+      fetchDummyEngagements({ page: 1 });
+    }
+  }, [accessToken]);
+
+  useEffect(() => {
+    if (creationMode === 'engagements') {
+      fetchEventsForSelector();
+    }
+  }, [creationMode]);
+
+  useEffect(() => {
+    if (!accessToken || creationMode !== 'engagements') return;
+    const t = setTimeout(() => {
+      fetchDummyEngagements({ page: dummyEngPage, type: dummyEngFilterType, search: dummyEngSearch });
+    }, dummyEngSearch.trim() ? 250 : 0);
+    return () => clearTimeout(t);
+  }, [dummyEngPage, dummyEngFilterType, dummyEngSearch, creationMode]);
+
+  // Create Dummy Followers / Interested Users
+  const handleCreateDummyEngagements = async (e) => {
+    e.preventDefault();
+    if (!selectedTargetEvent) {
+      showFeedback('error', 'Please select an event first.');
+      return;
+    }
+    setCreatingDummyEngs(true);
+    try {
+      const res = await axios.post(
+        `${API_URL}/admin/rapid-engagements`,
+        {
+          eventId: selectedTargetEvent.id,
+          eventSlug: selectedTargetEvent.slug,
+          engagementType: dummyEngType,
+          count: dummyEngCount,
+          customNames: dummyCustomNames
+        },
+        { headers: { Authorization: `Bearer ${accessToken}` } }
+      );
+      if (res.data?.success) {
+        showFeedback('success', res.data.message || 'Dummy followers/interested users added!');
+        setDummyCustomNames('');
+        setDummyEngPage(1);
+        fetchDummyEngagements({ page: 1 });
+      }
+    } catch (err) {
+      showFeedback('error', err.response?.data?.error || 'Failed to generate dummy engagements.');
+    } finally {
+      setCreatingDummyEngs(false);
+    }
+  };
+
+  const handleDeleteDummyEngagement = async (id, userName) => {
+    if (!id) return;
+    setDeletingDummyEngId(id);
+    try {
+      const res = await axios.delete(`${API_URL}/admin/rapid-engagements/${id}`, {
+        headers: { Authorization: `Bearer ${accessToken}` }
+      });
+      if (res.data?.success) {
+        showFeedback('success', res.data.message || `Removed dummy engagement for ${userName}`);
+        fetchDummyEngagements();
+      }
+    } catch (err) {
+      showFeedback('error', err.response?.data?.error || 'Failed to delete dummy engagement.');
+    } finally {
+      setDeletingDummyEngId(null);
+    }
+  };
+
+  const handleBulkClearDummyEngagements = async (eventSlug = 'all', label = 'ALL events') => {
+    if (!confirm(`Remove all dummy followers & interested users for ${label}? Real user data will NOT be touched.`)) return;
+    setClearingDummyEngs(true);
+    try {
+      const res = await axios.delete(
+        `${API_URL}/admin/rapid-engagements/bulk?eventSlug=${encodeURIComponent(eventSlug)}`,
+        { headers: { Authorization: `Bearer ${accessToken}` } }
+      );
+      if (res.data?.success) {
+        showFeedback('success', res.data.message || 'Cleared dummy engagements.');
+        setDummyEngPage(1);
+        fetchDummyEngagements({ page: 1 });
+      }
+    } catch (err) {
+      showFeedback('error', err.response?.data?.error || 'Failed to clear dummy engagements.');
+    } finally {
+      setClearingDummyEngs(false);
+    }
+  };
+
+  const filteredSelectorEvents = allEventsList
+    .filter((ev) => {
+      const q = eventSearchInput.trim().toLowerCase();
+      if (!q) return true;
+      return (
+        ev.title.toLowerCase().includes(q) ||
+        ev.city.toLowerCase().includes(q) ||
+        ev.slug.toLowerCase().includes(q)
+      );
+    })
+    .slice(0, 40);
+
   // Filtered Users List
   const filteredUsers = users.filter((u) => {
     if (filterRole === 'dummy' && !u.email?.toLowerCase().endsWith('@testexpo.in')) {
@@ -427,6 +613,10 @@ export default function RapidCreationPage() {
             <span className="block text-[11px] font-bold text-primary uppercase">Test Dummy</span>
             <span className="text-xl font-black text-primary">{counts.dummyUsers}</span>
           </div>
+          <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/25 min-w-[125px] text-center shadow-xs">
+            <span className="block text-[11px] font-bold text-amber-700 dark:text-amber-300 uppercase">Dummy Follow/Int</span>
+            <span className="text-xl font-black text-amber-600 dark:text-amber-400">{dummyEngCounts.totalDummy}</span>
+          </div>
         </div>
       </div>
 
@@ -449,7 +639,7 @@ export default function RapidCreationPage() {
       )}
 
       {/* Mode Switcher Tabs */}
-      <div className="flex items-center gap-2 p-1.5 rounded-2xl bg-card border border-border w-fit shadow-xs">
+      <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-2xl bg-card border border-border w-fit shadow-xs">
         <button
           type="button"
           onClick={() => setCreationMode('single')}
@@ -471,6 +661,26 @@ export default function RapidCreationPage() {
           }`}
         >
           <Layers className="h-4 w-4" /> Bulk / Batch Generator
+        </button>
+        <button
+          type="button"
+          onClick={() => setCreationMode('engagements')}
+          className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            creationMode === 'engagements'
+              ? 'bg-primary text-primary-foreground shadow-sm'
+              : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
+          }`}
+        >
+          <Heart className="h-4 w-4" /> Dummy Followers &amp; Interested
+          {dummyEngCounts.totalDummy > 0 && (
+            <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
+              creationMode === 'engagements'
+                ? 'bg-white/20 text-white'
+                : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+            }`}>
+              {dummyEngCounts.totalDummy}
+            </span>
+          )}
         </button>
       </div>
 
@@ -829,7 +1039,433 @@ export default function RapidCreationPage() {
         </div>
       )}
 
+      {/* TAB C: Dummy Followers & Interested Generator */}
+      {creationMode === 'engagements' && (
+        <div className="space-y-6">
+          <form
+            onSubmit={handleCreateDummyEngagements}
+            className="bg-card border border-border rounded-3xl p-6 md:p-8 shadow-sm space-y-6"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-border gap-3">
+              <div>
+                <h3 className="text-base font-bold text-foreground flex items-center gap-2">
+                  <Heart className="h-5 w-5 text-primary" /> Generate Dummy Followers &amp; Interested Users
+                </h3>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Boost social proof on any event. Records are tagged as <strong className="text-amber-600 dark:text-amber-400">DUMMY</strong> in Admin, and only display names on the User/Organiser side (no dummy email or mobile).
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                  <Tag className="h-3 w-3" /> Admin Dummy Tag Enabled
+                </span>
+              </div>
+            </div>
+
+            {/* 1. Searchable Target Event Picker */}
+            <div className="space-y-2 relative">
+              <label className="block text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
+                1. Select Target Event *
+              </label>
+
+              {selectedTargetEvent ? (
+                <div className="flex items-center justify-between gap-3 p-3.5 rounded-2xl border border-primary/40 bg-primary/5">
+                  <div className="min-w-0">
+                    <div className="text-xs font-extrabold text-foreground truncate">{selectedTargetEvent.title}</div>
+                    <div className="text-[11px] text-muted-foreground flex items-center gap-2 mt-0.5">
+                      <span className="inline-flex items-center gap-1">
+                        <MapPin className="h-3 w-3" /> {selectedTargetEvent.city}
+                      </span>
+                      <span>•</span>
+                      <span className="font-mono text-[10px]">/expo/{selectedTargetEvent.slug}</span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedTargetEvent(null);
+                      setEventSearchInput('');
+                      setEventDropdownOpen(true);
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-secondary hover:bg-secondary/80 text-xs font-bold text-foreground cursor-pointer shrink-0"
+                  >
+                    Change Event
+                  </button>
+                </div>
+              ) : (
+                <div className="relative">
+                  <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+                  <input
+                    type="text"
+                    value={eventSearchInput}
+                    onFocus={() => setEventDropdownOpen(true)}
+                    onChange={(e) => {
+                      setEventSearchInput(e.target.value);
+                      setEventDropdownOpen(true);
+                    }}
+                    placeholder={loadingEventsList ? 'Loading events directory...' : 'Search event by title, city, or slug...'}
+                    className="w-full pl-10 pr-9 py-2.5 rounded-xl border border-border bg-background text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                  />
+                  {eventSearchInput && (
+                    <button
+                      type="button"
+                      onClick={() => setEventSearchInput('')}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  )}
+
+                  {eventDropdownOpen && (
+                    <div className="absolute z-30 mt-1.5 w-full max-h-64 overflow-y-auto rounded-2xl border border-border bg-card shadow-xl divide-y divide-border/60">
+                      {loadingEventsList ? (
+                        <div className="p-4 text-center text-xs text-muted-foreground flex items-center justify-center gap-2">
+                          <Loader2 className="h-4 w-4 animate-spin" /> Loading events...
+                        </div>
+                      ) : filteredSelectorEvents.length === 0 ? (
+                        <div className="p-4 text-center text-xs text-muted-foreground">
+                          No events matched &ldquo;{eventSearchInput}&rdquo;.
+                        </div>
+                      ) : (
+                        filteredSelectorEvents.map((ev) => (
+                          <button
+                            key={ev.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedTargetEvent(ev);
+                              setEventDropdownOpen(false);
+                            }}
+                            className="w-full text-left px-4 py-2.5 hover:bg-secondary/60 transition-colors flex items-center justify-between gap-3 cursor-pointer"
+                          >
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-foreground truncate">{ev.title}</div>
+                              <div className="text-[10px] text-muted-foreground truncate">
+                                {ev.city}{ev.dates ? ` • ${ev.dates}` : ''}
+                              </div>
+                            </div>
+                            <span className="text-[10px] font-mono text-muted-foreground shrink-0">{ev.slug.slice(0, 28)}</span>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* 2. Engagement Type Selection */}
+            <div className="space-y-2">
+              <label className="block text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
+                2. Engagement Type *
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {[
+                  {
+                    id: 'interested',
+                    title: 'Interested Only',
+                    desc: 'Adds dummy interested users to the event',
+                    icon: CheckCircle2
+                  },
+                  {
+                    id: 'follower',
+                    title: 'Followers Only',
+                    desc: 'Adds dummy followers to the event',
+                    icon: Bell
+                  },
+                  {
+                    id: 'both',
+                    title: 'Both (Interested + Follower)',
+                    desc: 'Marks each dummy user as both interested & following',
+                    icon: Heart
+                  }
+                ].map((opt) => {
+                  const Icon = opt.icon;
+                  const active = dummyEngType === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setDummyEngType(opt.id)}
+                      className={`flex items-center justify-between p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+                        active
+                          ? 'border-primary bg-primary/10 shadow-sm ring-2 ring-primary/20'
+                          : 'border-border bg-background hover:bg-secondary/40'
+                      }`}
+                    >
+                      <div className="space-y-1 pr-2">
+                        <span className="text-xs font-bold text-foreground block">{opt.title}</span>
+                        <span className="text-[11px] text-muted-foreground block">{opt.desc}</span>
+                      </div>
+                      <Icon className={`h-5 w-5 shrink-0 ${active ? 'text-primary' : 'text-muted-foreground'}`} />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 3. Quantity & Optional Custom Names */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="space-y-2.5">
+                <label className="block text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
+                  3. Number of Dummy Users (1–100)
+                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  {[5, 10, 25, 50].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setDummyEngCount(preset)}
+                      className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                        dummyEngCount === preset
+                          ? 'bg-primary text-primary-foreground border-primary'
+                          : 'bg-background text-foreground border-border hover:bg-secondary'
+                      }`}
+                    >
+                      +{preset}
+                    </button>
+                  ))}
+                  <input
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={dummyEngCount}
+                    onChange={(e) => setDummyEngCount(Math.min(Math.max(parseInt(e.target.value, 10) || 1, 1), 100))}
+                    className="w-24 rounded-xl border border-border bg-background py-2 px-3 text-xs font-mono text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                  />
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  Realistic names will be auto-generated unless you enter custom names on the right.
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <label className="block text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
+                  Optional: Specific Names (One per line or comma-separated)
+                </label>
+                <textarea
+                  rows={3}
+                  value={dummyCustomNames}
+                  onChange={(e) => setDummyCustomNames(e.target.value)}
+                  placeholder="Leave blank for automatic realistic names, or type e.g.&#10;Rohan Deshmukh&#10;Priya Nair&#10;Vikram Malhotra"
+                  className="w-full rounded-xl border border-border bg-background p-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                />
+              </div>
+            </div>
+
+            <div className="pt-2 flex flex-wrap items-center justify-between gap-4 border-t border-border">
+              <div className="text-[11px] text-muted-foreground flex items-center gap-2">
+                <ShieldCheck className="h-4 w-4 text-emerald-500 shrink-0" />
+                <span>
+                  Organiser Leads &amp; Visitor CRM will show <strong>names only</strong> (no dummy mobile/email exposed).
+                </span>
+              </div>
+
+              <button
+                type="submit"
+                disabled={creatingDummyEngs || !selectedTargetEvent}
+                className="inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-xs font-bold text-primary-foreground hover:bg-primary/90 transition-all shadow-sm cursor-pointer active:scale-95 disabled:opacity-50"
+              >
+                {creatingDummyEngs ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" /> Adding Dummy Engagements...
+                  </>
+                ) : (
+                  <>
+                    <Heart className="h-4 w-4" /> Add{' '}
+                    {dummyCustomNames.trim()
+                      ? `${dummyCustomNames.split(/[\r\n,]+/).filter((s) => s.trim()).length} Custom`
+                      : dummyEngCount}{' '}
+                    Dummy {dummyEngType === 'follower' ? 'Followers' : dummyEngType === 'both' ? 'Followers & Interested' : 'Interested Users'}
+                  </>
+                )}
+              </button>
+            </div>
+          </form>
+
+          {/* Dummy Followers & Interested Directory */}
+          <div className="bg-card border border-border rounded-3xl p-6 md:p-8 shadow-sm space-y-5">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-border">
+              <div>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h3 className="text-base font-bold text-foreground flex items-center gap-2">
+                    <Tag className="h-5 w-5 text-amber-500" /> Dummy Followers &amp; Interested Records
+                  </h3>
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                    {dummyEngCounts.totalDummy} Total • {dummyEngCounts.dummyInterested} Interested • {dummyEngCounts.dummyFollowers} Followers
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  All dummy followers and interested users created here carry a <strong className="text-amber-600 dark:text-amber-400">DUMMY</strong> badge across Admin screens.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+                  <input
+                    type="text"
+                    value={dummyEngSearch}
+                    onChange={(e) => {
+                      setDummyEngSearch(e.target.value);
+                      setDummyEngPage(1);
+                    }}
+                    placeholder="Search name or event..."
+                    className="pl-8 pr-3 py-2 text-xs rounded-xl border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary w-48"
+                  />
+                </div>
+                <select
+                  value={dummyEngFilterType}
+                  onChange={(e) => {
+                    setDummyEngFilterType(e.target.value);
+                    setDummyEngPage(1);
+                  }}
+                  className="px-3 py-2 text-xs rounded-xl border border-border bg-background text-foreground font-semibold cursor-pointer"
+                >
+                  <option value="all">All Types</option>
+                  <option value="interested">Interested</option>
+                  <option value="follower">Followers</option>
+                  <option value="both">Both</option>
+                </select>
+                {dummyEngCounts.totalDummy > 0 && (
+                  <button
+                    type="button"
+                    disabled={clearingDummyEngs}
+                    onClick={() =>
+                      handleBulkClearDummyEngagements(
+                        selectedTargetEvent?.slug || 'all',
+                        selectedTargetEvent ? `"${selectedTargetEvent.title}"` : 'ALL events'
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 text-xs font-bold cursor-pointer disabled:opacity-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>{selectedTargetEvent ? 'Clear Event Dummy' : 'Clear All Dummy'}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {loadingDummyEngs ? (
+              <div className="py-12 flex items-center justify-center gap-2 text-xs text-muted-foreground">
+                <Loader2 className="h-5 w-5 animate-spin text-primary" /> Loading dummy engagements...
+              </div>
+            ) : dummyEngagements.length === 0 ? (
+              <div className="py-12 text-center space-y-2">
+                <Heart className="h-8 w-8 text-muted-foreground/40 mx-auto" />
+                <p className="text-xs font-bold text-foreground">No dummy followers or interested users yet</p>
+                <p className="text-[11px] text-muted-foreground">
+                  Select an event above and click Add to generate dummy social proof records.
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="overflow-x-auto rounded-2xl border border-border">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-secondary/50 border-b border-border text-[11px] uppercase tracking-wider text-muted-foreground font-extrabold">
+                      <tr>
+                        <th className="py-3 px-4">Dummy Name &amp; Tag</th>
+                        <th className="py-3 px-4">Target Event</th>
+                        <th className="py-3 px-4">Engagement</th>
+                        <th className="py-3 px-4">User-Side Visibility</th>
+                        <th className="py-3 px-4">Created</th>
+                        <th className="py-3 px-4 text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {dummyEngagements.map((eng) => {
+                        const isInt = Boolean(eng.isInterested || eng.type === 'interested' || eng.type === 'both');
+                        const isFol = Boolean(eng.isFollowed || eng.type === 'follower' || eng.type === 'both');
+                        return (
+                          <tr key={eng._id} className="hover:bg-secondary/20 transition-colors">
+                            <td className="py-3 px-4">
+                              <div className="flex items-center gap-2">
+                                <span className="font-bold text-foreground">{eng.userName}</span>
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/40">
+                                  <Tag className="h-2.5 w-2.5" /> Dummy
+                                </span>
+                              </div>
+                            </td>
+                            <td className="py-3 px-4">
+                              <div className="font-semibold text-foreground truncate max-w-xs">{eng.eventTitle}</div>
+                              <div className="text-[10px] text-muted-foreground">{eng.eventCity || 'India'}</div>
+                            </td>
+                            <td className="py-3 px-4">
+                              <div className="flex flex-wrap items-center gap-1">
+                                {isInt && (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                                    <CheckCircle2 className="h-3 w-3" /> Dummy Interest
+                                  </span>
+                                )}
+                                {isFol && (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-500/10 text-blue-600 dark:text-blue-400">
+                                    <Bell className="h-3 w-3" /> Dummy Follow
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td className="py-3 px-4">
+                              <span className="text-[11px] font-medium text-muted-foreground">
+                                Name only (email &amp; mobile hidden)
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 text-[11px] text-muted-foreground">
+                              {eng.createdAt ? new Date(eng.createdAt).toLocaleDateString() : '—'}
+                            </td>
+                            <td className="py-3 px-4 text-right">
+                              <button
+                                type="button"
+                                disabled={deletingDummyEngId === eng._id}
+                                onClick={() => handleDeleteDummyEngagement(eng._id, eng.userName)}
+                                className="p-1.5 rounded-lg text-muted-foreground hover:text-rose-600 hover:bg-rose-500/10 transition-colors cursor-pointer disabled:opacity-40"
+                                title="Delete Dummy Engagement"
+                              >
+                                {deletingDummyEngId === eng._id ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                )}
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {dummyEngTotalPages > 1 && (
+                  <div className="flex items-center justify-between text-xs text-muted-foreground pt-2">
+                    <span>
+                      Page {dummyEngPage} of {dummyEngTotalPages} ({dummyEngTotal} records)
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={dummyEngPage <= 1}
+                        onClick={() => setDummyEngPage((p) => Math.max(1, p - 1))}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-border bg-background hover:bg-secondary disabled:opacity-40 cursor-pointer font-bold"
+                      >
+                        <ChevronLeft className="h-3.5 w-3.5" /> Prev
+                      </button>
+                      <button
+                        type="button"
+                        disabled={dummyEngPage >= dummyEngTotalPages}
+                        onClick={() => setDummyEngPage((p) => Math.min(dummyEngTotalPages, p + 1))}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-border bg-background hover:bg-secondary disabled:opacity-40 cursor-pointer font-bold"
+                      >
+                        Next <ChevronRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* RECENT USERS & IMPERSONATION DIRECTORY */}
+      {creationMode !== 'engagements' && (
       <div className="bg-card border border-border rounded-3xl p-6 md:p-8 shadow-sm space-y-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between pb-4 border-b border-border gap-4">
           <div>
@@ -1133,6 +1769,7 @@ export default function RapidCreationPage() {
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }
