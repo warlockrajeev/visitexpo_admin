@@ -48,6 +48,7 @@ import {
 } from 'lucide-react';
 
 import { initSweetAlertInterceptors } from '../../utils/sweetalert.js';
+import AdminNotificationBell from '../../components/AdminNotificationBell.js';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
 
@@ -205,12 +206,16 @@ export default function AdminLayout({ children }) {
       name: 'Venue Reports',
       href: '/venue-reports',
       icon: Flag,
+      badge: pendingCounts.pendingVenueReports > 0 ? `${pendingCounts.pendingVenueReports} Open` : null,
+      badgeColor: pendingCounts.pendingVenueReports > 0 ? 'bg-red-500 text-white animate-pulse' : undefined,
       permission: 'venues.manage'
     },
     {
       name: 'Event Reports',
       href: '/event-reports',
       icon: Flag,
+      badge: pendingCounts.pendingEventReports > 0 ? `${pendingCounts.pendingEventReports} Open` : null,
+      badgeColor: pendingCounts.pendingEventReports > 0 ? 'bg-red-500 text-white animate-pulse' : undefined,
       permission: 'events.view'
     },
     {
@@ -547,7 +552,7 @@ export default function AdminLayout({ children }) {
 
       {/* Main Panel Content */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="flex h-16 shrink-0 items-center justify-between border-b border-border bg-card/50 backdrop-blur-md px-6">
+        <header className="relative z-40 flex h-16 shrink-0 items-center justify-between border-b border-border bg-card/95 backdrop-blur-md px-6">
           <div className="flex items-center gap-4">
             <button
               type="button"
@@ -561,6 +566,7 @@ export default function AdminLayout({ children }) {
             </h1>
           </div>
           <div className="flex items-center gap-3">
+            <AdminNotificationBell />
             <Link
               href="/moderation"
               className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-1.5 text-xs font-bold text-primary-foreground shadow-sm hover:bg-primary/90 transition-all"
