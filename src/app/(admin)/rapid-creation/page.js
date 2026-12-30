@@ -51,6 +51,9 @@ import {
 } from 'lucide-react';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+const isDummyAccount = (user) =>
+  (user?.isDummy === true && user?.dummySource === 'rapid_creation') ||
+  String(user?.email || '').toLowerCase().endsWith('@testexpo.in');
 
 // Realistic Dummy Data Pool for Instant Auto-fill
 const FIRST_NAMES = [
@@ -573,7 +576,7 @@ export default function RapidCreationPage() {
 
   // Filtered Users List
   const filteredUsers = users.filter((u) => {
-    if (filterRole === 'dummy' && !u.email?.toLowerCase().endsWith('@testexpo.in')) {
+    if (filterRole === 'dummy' && !isDummyAccount(u)) {
       return false;
     }
     if (filterRole !== 'all' && filterRole !== 'dummy' && u.role !== filterRole) {
@@ -1529,7 +1532,7 @@ export default function RapidCreationPage() {
               className="rounded-xl border border-border bg-background py-1.5 px-3 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary font-medium"
             >
               <option value="all">All Roles ({(counts.organizers || 0) + (counts.exhibitors || 0) + (counts.visitors || 0)})</option>
-              <option value="dummy">Only Dummy (@testexpo.in) ({counts.dummyUsers || 0})</option>
+              <option value="dummy">Only Dummy Accounts ({counts.dummyUsers || 0})</option>
               <option value="organizer">Organisers Only ({counts.organizers || 0})</option>
               <option value="exhibitor">Exhibitors Only ({counts.exhibitors || 0})</option>
               <option value="visitor">Visitors Only ({counts.visitors || 0})</option>
@@ -1575,7 +1578,7 @@ export default function RapidCreationPage() {
               </thead>
               <tbody className="divide-y divide-border">
                 {paginatedUsers.map((u) => {
-                  const isDummy = u.email?.endsWith('@testexpo.in');
+                  const isDummy = isDummyAccount(u);
                   const roleBadgeColor =
                     u.role === 'organizer'
                       ? 'bg-primary/10 text-primary border-primary/20'
