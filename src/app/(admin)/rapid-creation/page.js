@@ -214,13 +214,34 @@ export default function RapidCreationPage() {
     if (!accessToken) return;
     if (!silent) setLoadingUsers(true);
     try {
-      const res = await axios.get(`${API_URL}/admin/rapid-users`, {
-        params: { role: 'all' },
+      const pageLimit = 500;
+      const requestPage = (page) => axios.get(`${API_URL}/admin/rapid-users`, {
+        params: { role: 'all', page, limit: pageLimit },
         headers: { Authorization: `Bearer ${accessToken}` },
         timeout: 20000
       });
+
+      const res = await requestPage(1);
       if (res.data && res.data.success) {
-        const uList = res.data.users || [];
+        const firstPageUsers = Array.isArray(res.data.users) ? res.data.users : [];
+        const totalPages = Math.max(
+          1,
+          Number(res.data.pages) || Math.ceil((Number(res.data.total) || firstPageUsers.length) / pageLimit)
+        );
+        const remainingPages = await Promise.all(
+          Array.from({ length: totalPages - 1 }, (_, index) => requestPage(index + 2))
+        );
+        const failedPage = remainingPages.find((pageResponse) => !pageResponse.data?.success);
+        if (failedPage) {
+          throw new Error(failedPage.data?.error || 'Could not load every page of users.');
+        }
+
+        const uList = [
+          ...firstPageUsers,
+          ...remainingPages.flatMap((pageResponse) =>
+            Array.isArray(pageResponse.data.users) ? pageResponse.data.users : []
+          )
+        ];
         setUsers(uList);
         if (res.data.counts) {
           setCounts(res.data.counts);
@@ -228,7 +249,8 @@ export default function RapidCreationPage() {
         try {
           if (typeof window !== 'undefined') {
             sessionStorage.removeItem('visitexpo_admin_rapid_users_cache');
-            sessionStorage.setItem('visitexpo_admin_rapid_users_cache_v2', JSON.stringify({
+            sessionStorage.removeItem('visitexpo_admin_rapid_users_cache_v2');
+            sessionStorage.setItem('visitexpo_admin_rapid_users_cache_v3', JSON.stringify({
               users: uList,
               counts: res.data.counts || { total: uList.length, organizers: 0, exhibitors: 0, visitors: 0, dummyUsers: 0 }
             }));
@@ -241,7 +263,7 @@ export default function RapidCreationPage() {
         return fetchRapidUsers(silent, attempt + 1);
       }
       console.error('Fetch rapid users error:', err);
-      showFeedback('error', err.response?.data?.error || 'Failed to load users. Please click Refresh to try again.');
+      showFeedback('error', err.response?.data?.error || err.message || 'Failed to load users. Please click Refresh to try again.');
     } finally {
       setLoadingUsers(false);
     }
@@ -250,7 +272,7 @@ export default function RapidCreationPage() {
   useEffect(() => {
     try {
       if (typeof window !== 'undefined') {
-        const cached = sessionStorage.getItem('visitexpo_admin_rapid_users_cache_v2');
+        const cached = sessionStorage.getItem('visitexpo_admin_rapid_users_cache_v3');
         if (cached) {
           const parsed = JSON.parse(cached);
           if (Array.isArray(parsed.users) && parsed.users.length > 0) {

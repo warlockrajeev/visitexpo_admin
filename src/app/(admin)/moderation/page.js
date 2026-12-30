@@ -43,6 +43,12 @@ import {
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
 
+const formatLocalDateTime = (value) => {
+  if (!value) return 'N/A';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? 'N/A' : date.toLocaleString();
+};
+
 export default function ModerationPage() {
   const router = useRouter();
   const { accessToken, loading: authLoading } = useAuth();
@@ -699,6 +705,8 @@ export default function ModerationPage() {
       evt?.status,
       evt?.category,
       evt?.categories,
+      evt?.createdBy?.name,
+      evt?.createdBy?.email,
       evt?.organizer?.name,
       evt?.organizer?.contact?.email,
       evt?.orgName,
@@ -1426,7 +1434,8 @@ export default function ModerationPage() {
                         />
                       </th>
                       <th className="px-6 py-4">Event Details</th>
-                      <th className="px-6 py-4">Organiser</th>
+                      <th className="px-6 py-4">Submitted By / Organiser</th>
+                      <th className="px-6 py-4">Submitted At</th>
                       <th className="px-6 py-4">Status</th>
                       <th className="px-6 py-4 text-right">Approval Actions</th>
                     </tr>
@@ -1468,8 +1477,14 @@ export default function ModerationPage() {
                             </Link>
                           </td>
                           <td className="px-6 py-4">
-                            <p className="font-bold text-foreground">{evt.organizer?.name || 'Onboarding Organiser'}</p>
-                            <p className="text-[11px] text-muted-foreground">{evt.organizer?.contact?.email || 'N/A'}</p>
+                            <p className="font-bold text-foreground">{evt.createdBy?.name || 'Account unavailable'}</p>
+                            <p className="text-[11px] text-muted-foreground">{evt.createdBy?.email || 'No linked user account'}</p>
+                            <p className="mt-1 text-[10px] text-muted-foreground">
+                              Organisation: {evt.organizer?.name || evt.orgName || 'N/A'}
+                            </p>
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap text-muted-foreground">
+                            {formatLocalDateTime(evt.createdAt)}
                           </td>
                           <td className="px-6 py-4">
                             <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/10 text-amber-500 px-2.5 py-1 text-[10px] font-bold uppercase border border-amber-500/20">
@@ -1558,8 +1573,9 @@ export default function ModerationPage() {
                   <thead>
                     <tr className="border-b border-border bg-muted/20 font-bold text-muted-foreground uppercase tracking-wider">
                       <th className="px-6 py-4">Event Details</th>
-                      <th className="px-6 py-4">Organiser</th>
+                      <th className="px-6 py-4">Submitted By / Organiser</th>
                       <th className="px-6 py-4">Status</th>
+                      <th className="px-6 py-4">Submitted At</th>
                       <th className="px-6 py-4">Moderation Date</th>
                       <th className="px-6 py-4 text-right">Action</th>
                     </tr>
@@ -1589,8 +1605,11 @@ export default function ModerationPage() {
                           </Link>
                         </td>
                         <td className="px-6 py-4">
-                          <p className="font-bold text-foreground">{evt.organizer?.name || 'Onboarding Organiser'}</p>
-                          <p className="text-[11px] text-muted-foreground">{evt.organizer?.contact?.email || 'N/A'}</p>
+                          <p className="font-bold text-foreground">{evt.createdBy?.name || 'Account unavailable'}</p>
+                          <p className="text-[11px] text-muted-foreground">{evt.createdBy?.email || 'No linked user account'}</p>
+                          <p className="mt-1 text-[10px] text-muted-foreground">
+                            Organisation: {evt.organizer?.name || evt.orgName || 'N/A'}
+                          </p>
                         </td>
                         <td className="px-6 py-4">
                           {evt.status === 'published' ? (
@@ -1603,8 +1622,11 @@ export default function ModerationPage() {
                             </span>
                           )}
                         </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-muted-foreground font-medium">
+                          {formatLocalDateTime(evt.createdAt)}
+                        </td>
                         <td className="px-6 py-4 text-muted-foreground font-medium">
-                          {evt.updatedAt ? new Date(evt.updatedAt).toLocaleDateString() : 'Recently'}
+                          {formatLocalDateTime(evt.updatedAt)}
                         </td>
                         <td className="px-6 py-4 text-right" onClick={(e) => e.stopPropagation()}>
                           <div className="flex items-center justify-end gap-2">

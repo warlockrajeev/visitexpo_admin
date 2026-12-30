@@ -145,6 +145,12 @@ function formatShortDayDate(isoDate) {
   return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
+function formatAdminDateTime(value) {
+  if (!value) return 'N/A';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? 'N/A' : date.toLocaleString();
+}
+
 function buildScheduleDateText(draft) {
   if (!draft) return '';
   let dayPart = '';
@@ -1635,6 +1641,28 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
               </button>
             </>
           )}
+        </div>
+      </div>
+
+      <div className="grid gap-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm sm:grid-cols-2">
+        <div className="flex items-start gap-3">
+          <Users className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" />
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wide text-zinc-500">Created from user account</p>
+            <p className="mt-1 truncate text-sm font-bold text-zinc-900">
+              {event.createdBy?.name || 'Account unavailable'}
+            </p>
+            <p className="truncate text-xs text-zinc-600">
+              {event.createdBy?.email || 'No linked user account'}
+            </p>
+          </div>
+        </div>
+        <div className="flex items-start gap-3">
+          <Calendar className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" />
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-wide text-zinc-500">Event request created</p>
+            <p className="mt-1 text-sm font-semibold text-zinc-900">{formatAdminDateTime(event.createdAt)}</p>
+          </div>
         </div>
       </div>
 
