@@ -44,8 +44,7 @@ import {
   FileSpreadsheet,
   Mic,
   Activity,
-  Search,
-  HardDrive
+  Search
 } from 'lucide-react';
 
 import { initSweetAlertInterceptors } from '../../utils/sweetalert.js';
@@ -325,7 +324,6 @@ export default function AdminLayout({ children }) {
     },
     { name: 'Reviews Moderation', href: '/reviews', icon: MessageSquare, badge: 'Live', permission: 'reviews.read' },
     { name: 'FAQ Management', href: '/faqs', icon: HelpCircle, badge: 'CMS', permission: 'faqs.read' },
-    { name: 'Database Backups', href: '/backups', icon: HardDrive, badge: 'Drive', badgeColor: 'bg-emerald-500 text-white', permission: 'backups.read' },
     { name: 'CMS & Settings', href: '/settings', icon: Settings, permission: 'settings.read' },
   ];
 
@@ -430,7 +428,6 @@ export default function AdminLayout({ children }) {
     if (path === '/faqs') return 'FAQ Management & Landing Showcase';
     if (path === '/rapid-creation') return 'Rapid Dummy User Creation & Impersonation';
     if (path === '/subadmins') return 'Subadmins & Role-Based Access Control (RBAC)';
-    if (path === '/backups') return 'Database Backups & Google Drive Sync';
     if (path === '/plans') return 'Organiser Plans & Pricing Management';
     if (path === '/subscriptions') return 'Platform Subscriptions & MRR Base';
     const clean = path.replace('/', '').replace(/-/g, ' ');
