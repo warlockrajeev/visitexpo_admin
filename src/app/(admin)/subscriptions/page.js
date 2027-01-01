@@ -22,7 +22,8 @@ import {
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
 
 export default function SubscriptionsPage() {
-  const { accessToken } = useAuth();
+  const { accessToken, hasPermission } = useAuth();
+  const canReadPlans = hasPermission('plans.read');
   const [subs, setSubs] = useState([]);
   const [plans, setPlans] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -103,13 +104,15 @@ export default function SubscriptionsPage() {
           </p>
         </div>
 
-        <a
-          href="/plans"
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-black font-bold text-xs hover:bg-primary/90 transition-all shadow-sm"
-        >
-          <span>Manage Pricing Plans &amp; Features</span>
-          <span className="text-base leading-none">&rarr;</span>
-        </a>
+        {canReadPlans && (
+          <a
+            href="/plans"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-black font-bold text-xs hover:bg-primary/90 transition-all shadow-sm"
+          >
+            <span>Manage Pricing Plans &amp; Features</span>
+            <span className="text-base leading-none">&rarr;</span>
+          </a>
+        )}
       </div>
 
       {/* Plans Stats Grid */}

@@ -45,7 +45,10 @@ import {
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
 
 export default function AdminExhibitorsPage() {
-  const { accessToken, loading: authLoading } = useAuth();
+  const { accessToken, loading: authLoading, hasPermission } = useAuth();
+  const canWriteExhibitors = hasPermission('exhibitors.write');
+  const canDeleteExhibitors = hasPermission('exhibitors.delete');
+  const canReadModeration = hasPermission('moderation.read');
 
   // Data States
   const [exhibitors, setExhibitors] = useState([]);
@@ -714,7 +717,7 @@ export default function AdminExhibitorsPage() {
                     {/* Actions */}
                     <td className="px-6 py-4 text-right">
                       <div className="flex items-center justify-end gap-1.5">
-                        {ex.status === 'pending' && (
+                        {canWriteExhibitors && ex.status === 'pending' && (
                           <>
                             <button
                               onClick={() => handleStatusUpdate(ex._id, 'approved')}
@@ -736,7 +739,7 @@ export default function AdminExhibitorsPage() {
                           </>
                         )}
 
-                        {ex.status === 'rejected' && (
+                        {canWriteExhibitors && ex.status === 'rejected' && (
                           <button
                             onClick={() => handleStatusUpdate(ex._id, 'pending')}
                             className="text-[11px] text-primary hover:underline px-2 py-1 font-semibold"
@@ -757,21 +760,25 @@ export default function AdminExhibitorsPage() {
                           <Eye className="h-4 w-4" />
                         </button>
 
-                        <Link
-                          href={`/moderation/exhibitors/${ex._id}`}
-                          className="p-1 text-primary hover:text-primary hover:bg-primary/10 rounded-lg transition-colors"
-                          title="Inspect Full Approval Dossier"
-                        >
-                          <ExternalLink className="h-4 w-4" />
-                        </Link>
+                        {canReadModeration && (
+                          <Link
+                            href={`/moderation/exhibitors/${ex._id}`}
+                            className="p-1 text-primary hover:text-primary hover:bg-primary/10 rounded-lg transition-colors"
+                            title="Inspect Full Approval Dossier"
+                          >
+                            <ExternalLink className="h-4 w-4" />
+                          </Link>
+                        )}
 
-                        <button
-                          onClick={() => handleDeleteExhibitor(ex._id, ex.name)}
-                          className="p-1 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg transition-colors"
-                          title="Remove Exhibitor"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                        {canDeleteExhibitors && (
+                          <button
+                            onClick={() => handleDeleteExhibitor(ex._id, ex.name)}
+                            className="p-1 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg transition-colors"
+                            title="Remove Exhibitor"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -825,13 +832,15 @@ export default function AdminExhibitorsPage() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Link
-                    href={`/moderation/exhibitors/${selectedExhibitor._id}`}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary/10 text-primary border border-primary/20 text-xs font-bold hover:bg-primary/20 transition-all"
-                    title="Open Full Approval Inspection Dossier"
-                  >
-                    <ExternalLink className="h-3.5 w-3.5" /> Full Dossier
-                  </Link>
+                  {canReadModeration && (
+                    <Link
+                      href={`/moderation/exhibitors/${selectedExhibitor._id}`}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary/10 text-primary border border-primary/20 text-xs font-bold hover:bg-primary/20 transition-all"
+                      title="Open Full Approval Inspection Dossier"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" /> Full Dossier
+                    </Link>
+                  )}
                   <button
                     onClick={() => setSelectedExhibitor(null)}
                     className="p-1 rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground"
@@ -855,7 +864,7 @@ export default function AdminExhibitorsPage() {
                 <div className="grid grid-cols-2 gap-3">
                   <div className="bg-muted/10 p-3 rounded-xl border border-border">
                     <span className="text-[10px] font-bold text-muted-foreground uppercase">Assigned Booth</span>
-                    {editingBooth ? (
+                    {canWriteExhibitors && editingBooth ? (
                       <div className="flex items-center gap-1 mt-1">
                         <input
                           type="text"
@@ -873,12 +882,14 @@ export default function AdminExhibitorsPage() {
                     ) : (
                       <div className="flex items-center justify-between mt-1">
                         <p className="font-bold text-foreground text-sm">{selectedExhibitor.boothNumber || 'Not Allocated'}</p>
-                        <button
-                          onClick={() => setEditingBooth(true)}
-                          className="text-primary hover:underline text-[10px] flex items-center gap-0.5"
-                        >
-                          <Edit3 className="h-3 w-3" /> Edit
-                        </button>
+                        {canWriteExhibitors && (
+                          <button
+                            onClick={() => setEditingBooth(true)}
+                            className="text-primary hover:underline text-[10px] flex items-center gap-0.5"
+                          >
+                            <Edit3 className="h-3 w-3" /> Edit
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -949,7 +960,14 @@ export default function AdminExhibitorsPage() {
 
             {/* Drawer Footer Actions */}
             <div className="p-6 border-t border-border bg-card flex items-center justify-between gap-3">
-              {selectedExhibitor.status === 'pending' ? (
+              {!canWriteExhibitors ? (
+                <button
+                  onClick={() => setSelectedExhibitor(null)}
+                  className="flex-1 py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-700 dark:text-rose-400 font-bold transition-all text-center"
+                >
+                  Close Drawer
+                </button>
+              ) : selectedExhibitor.status === 'pending' ? (
                 <>
                   <button
                     onClick={() => handleStatusUpdate(selectedExhibitor._id, 'rejected')}

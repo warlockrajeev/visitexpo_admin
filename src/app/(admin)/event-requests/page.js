@@ -62,7 +62,9 @@ const TYPE_META = {
 };
 
 export default function AdminEventRequestsPage() {
-  const { accessToken } = useAuth();
+  const { accessToken, hasPermission } = useAuth();
+  const canWriteRequests = hasPermission('contacts.write');
+  const canDeleteRequests = hasPermission('contacts.delete');
 
   const [requests, setRequests] = useState([]);
   const [stats, setStats] = useState({
@@ -429,17 +431,23 @@ export default function AdminEventRequestsPage() {
                       </td>
 
                       <td className="py-3.5 px-4">
-                        <select
-                          value={item.status || 'new'}
-                          onChange={(e) => handleQuickStatusChange(item._id, e.target.value)}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold border bg-transparent cursor-pointer ${sMeta.badge}`}
-                        >
-                          <option value="new" className="text-zinc-900 bg-white">Pending Review</option>
-                          <option value="in_progress" className="text-zinc-900 bg-white">In Progress</option>
-                          <option value="approved" className="text-zinc-900 bg-white">Approved</option>
-                          <option value="rejected" className="text-zinc-900 bg-white">Rejected</option>
-                          <option value="archived" className="text-zinc-900 bg-white">Archived</option>
-                        </select>
+                        {canWriteRequests ? (
+                          <select
+                            value={item.status || 'new'}
+                            onChange={(e) => handleQuickStatusChange(item._id, e.target.value)}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold border bg-transparent cursor-pointer ${sMeta.badge}`}
+                          >
+                            <option value="new" className="text-zinc-900 bg-white">Pending Review</option>
+                            <option value="in_progress" className="text-zinc-900 bg-white">In Progress</option>
+                            <option value="approved" className="text-zinc-900 bg-white">Approved</option>
+                            <option value="rejected" className="text-zinc-900 bg-white">Rejected</option>
+                            <option value="archived" className="text-zinc-900 bg-white">Archived</option>
+                          </select>
+                        ) : (
+                          <span className={`inline-flex px-2.5 py-1 rounded-lg text-[11px] font-extrabold border ${sMeta.badge}`}>
+                            {sMeta.label}
+                          </span>
+                        )}
                       </td>
 
                       <td className="py-3.5 px-4 text-[11px] text-muted-foreground whitespace-nowrap">
@@ -458,18 +466,20 @@ export default function AdminEventRequestsPage() {
                             <Eye className="w-3.5 h-3.5" />
                             Review
                           </button>
-                          <button
-                            onClick={() => handleDelete(item._id)}
-                            disabled={deletingId === item._id}
-                            className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 transition-colors cursor-pointer disabled:opacity-50"
-                            title="Delete request"
-                          >
-                            {deletingId === item._id ? (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            ) : (
-                              <Trash2 className="w-3.5 h-3.5" />
-                            )}
-                          </button>
+                          {canDeleteRequests && (
+                            <button
+                              onClick={() => handleDelete(item._id)}
+                              disabled={deletingId === item._id}
+                              className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 transition-colors cursor-pointer disabled:opacity-50"
+                              title="Delete request"
+                            >
+                              {deletingId === item._id ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Trash2 className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -636,8 +646,9 @@ export default function AdminEventRequestsPage() {
                   <label className="text-xs font-bold text-foreground">Status</label>
                   <select
                     value={modalStatus}
+                    disabled={!canWriteRequests}
                     onChange={(e) => setModalStatus(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-border text-sm font-bold text-foreground"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-border text-sm font-bold text-foreground disabled:opacity-60"
                   >
                     <option value="new">Pending Review</option>
                     <option value="in_progress">In Progress</option>
@@ -659,10 +670,11 @@ export default function AdminEventRequestsPage() {
                 <label className="text-xs font-bold text-foreground">Admin Notes (Corporate Code / Response Info)</label>
                 <textarea
                   rows={3}
+                  disabled={!canWriteRequests}
                   value={adminNotes}
                   onChange={(e) => setAdminNotes(e.target.value)}
                   placeholder="Add speaker confirmation details, VIP concierge assignment, or hotel/flight corporate discount codes..."
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-border text-sm text-foreground placeholder:text-muted-foreground resize-none"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-border text-sm text-foreground placeholder:text-muted-foreground resize-none disabled:opacity-60"
                 />
               </div>
 
@@ -675,14 +687,16 @@ export default function AdminEventRequestsPage() {
                   >
                     Close
                   </button>
-                  <button
-                    onClick={handleSaveDetail}
-                    disabled={saving}
-                    className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black text-xs shadow-sm cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
-                  >
-                    {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                    Save Update
-                  </button>
+                  {canWriteRequests && (
+                    <button
+                      onClick={handleSaveDetail}
+                      disabled={saving}
+                      className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black text-xs shadow-sm cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
+                    >
+                      {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      Save Update
+                    </button>
+                  )}
                 </div>
               </div>
             </div>

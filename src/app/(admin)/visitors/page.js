@@ -48,7 +48,9 @@ import {
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
 
 export default function AdminVisitorsPage() {
-  const { accessToken, loading: authLoading } = useAuth();
+  const { accessToken, loading: authLoading, hasPermission } = useAuth();
+  const canWriteVisitors = hasPermission('visitors.write');
+  const canDeleteVisitors = hasPermission('visitors.delete');
 
   // Data States
   const [visitors, setVisitors] = useState([]);
@@ -208,6 +210,7 @@ export default function AdminVisitorsPage() {
 
   // Handle Toggle Check-in
   const handleToggleCheckin = async (visitorId, currentStatus) => {
+    if (!canWriteVisitors) return;
     setActionLoadingId(visitorId);
     const newStatus = currentStatus === 'checked_in' ? 'not_checked_in' : 'checked_in';
 
@@ -246,6 +249,7 @@ export default function AdminVisitorsPage() {
 
   // Handle Update Registration Status (Confirmed / Pending / Cancelled)
   const handleUpdateRegistrationStatus = async (visitorId, registrationStatus) => {
+    if (!canWriteVisitors) return;
     setActionLoadingId(visitorId);
     try {
       const headers = { Authorization: `Bearer ${accessToken}` };
@@ -301,6 +305,7 @@ export default function AdminVisitorsPage() {
 
   // Handle Delete Visitor
   const handleDeleteVisitor = async (visitorId, visitorName) => {
+    if (!canDeleteVisitors) return;
     if (!window.confirm(`Are you sure you want to remove registration for "${visitorName}"?`)) {
       return;
     }
@@ -1435,7 +1440,7 @@ export default function AdminVisitorsPage() {
                     {/* Actions */}
                     <td className="px-6 py-4 text-right">
                       <div className="flex items-center justify-end gap-1.5">
-                        {vis.registrationStatus === 'pending' ? (
+                        {canWriteVisitors && (vis.registrationStatus === 'pending' ? (
                           <>
                             <button
                               onClick={() => handleUpdateRegistrationStatus(vis._id, 'confirmed')}
@@ -1480,7 +1485,7 @@ export default function AdminVisitorsPage() {
                               'Check In'
                             )}
                           </button>
-                        )}
+                        ))}
 
                         <button
                           onClick={() => setSelectedVisitor(vis)}
@@ -1490,13 +1495,15 @@ export default function AdminVisitorsPage() {
                           <Ticket className="h-4 w-4" />
                         </button>
 
-                        <button
-                          onClick={() => handleDeleteVisitor(vis._id, vis.name)}
-                          className="p-1 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg transition-colors cursor-pointer"
-                          title="Remove Registration"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                        {canDeleteVisitors && (
+                          <button
+                            onClick={() => handleDeleteVisitor(vis._id, vis.name)}
+                            className="p-1 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg transition-colors cursor-pointer"
+                            title="Remove Registration"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -1631,7 +1638,7 @@ export default function AdminVisitorsPage() {
 
             {/* Badge Footer Buttons */}
             <div className="p-4 border-t border-border bg-muted/20 flex items-center justify-between gap-3">
-              {selectedVisitor.registrationStatus === 'pending' ? (
+              {canWriteVisitors && selectedVisitor.registrationStatus === 'pending' ? (
                 <>
                   <button
                     onClick={() => handleUpdateRegistrationStatus(selectedVisitor._id, 'cancelled')}
@@ -1657,16 +1664,18 @@ export default function AdminVisitorsPage() {
                     <Printer className="h-3.5 w-3.5" /> Print Badge
                   </button>
 
-                  <button
-                    onClick={() => handleToggleCheckin(selectedVisitor._id, selectedVisitor.checkInStatus)}
-                    className={`flex-1 py-2 rounded-xl text-xs font-bold text-white transition-all shadow ${
-                      selectedVisitor.checkInStatus === 'checked_in'
-                        ? 'bg-amber-500 hover:bg-amber-600'
-                        : 'bg-emerald-500 hover:bg-emerald-600'
-                    }`}
-                  >
-                    {selectedVisitor.checkInStatus === 'checked_in' ? 'Revert Check-in' : 'Admit Visitor'}
-                  </button>
+                  {canWriteVisitors && (
+                    <button
+                      onClick={() => handleToggleCheckin(selectedVisitor._id, selectedVisitor.checkInStatus)}
+                      className={`flex-1 py-2 rounded-xl text-xs font-bold text-white transition-all shadow ${
+                        selectedVisitor.checkInStatus === 'checked_in'
+                          ? 'bg-amber-500 hover:bg-amber-600'
+                          : 'bg-emerald-500 hover:bg-emerald-600'
+                      }`}
+                    >
+                      {selectedVisitor.checkInStatus === 'checked_in' ? 'Revert Check-in' : 'Admit Visitor'}
+                    </button>
+                  )}
                 </>
               )}
             </div>
@@ -1877,7 +1886,7 @@ export default function AdminVisitorsPage() {
                           : '-'}
                       </td>
                       <td className="py-3 px-4 text-right">
-                        {u.registrationStatus === 'pending' ? (
+                        {canWriteVisitors && u.registrationStatus === 'pending' ? (
                           <div className="inline-flex items-center gap-1">
                             <button
                               onClick={() => handleUpdateRegistrationStatus(u._id, 'confirmed')}

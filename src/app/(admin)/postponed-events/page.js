@@ -57,7 +57,8 @@ function formatReadableDateRange(startDate, endDate, dateTBA = false) {
 }
 
 export default function PostponedEventsPage() {
-  const { accessToken } = useAuth();
+  const { accessToken, hasPermission } = useAuth();
+  const canWriteEvents = hasPermission('events.write');
   const [postponedEvents, setPostponedEvents] = useState([]);
   const [searchResults, setSearchResults] = useState([]);
   const [stats, setStats] = useState({ totalPostponed: 0, tbaCount: 0, rescheduledCount: 0 });
@@ -497,35 +498,39 @@ export default function PostponedEventsPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => openModalForEvent(evt, 'reschedule')}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-bold text-black hover:opacity-90 transition-opacity cursor-pointer"
-                  >
-                    <Calendar className="h-3.5 w-3.5" />
-                    {evt.dateTBA ? 'Set New Date' : 'Change Date'}
-                  </button>
+                  {canWriteEvents && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => openModalForEvent(evt, 'reschedule')}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-bold text-black hover:opacity-90 transition-opacity cursor-pointer"
+                      >
+                        <Calendar className="h-3.5 w-3.5" />
+                        {evt.dateTBA ? 'Set New Date' : 'Change Date'}
+                      </button>
 
-                  {!evt.dateTBA && (
-                    <button
-                      type="button"
-                      onClick={() => openModalForEvent(evt, 'tba')}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-bold text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 transition-colors cursor-pointer"
-                    >
-                      <Clock className="h-3.5 w-3.5" />
-                      Mark TBA
-                    </button>
+                      {!evt.dateTBA && (
+                        <button
+                          type="button"
+                          onClick={() => openModalForEvent(evt, 'tba')}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-bold text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 transition-colors cursor-pointer"
+                        >
+                          <Clock className="h-3.5 w-3.5" />
+                          Mark TBA
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => handleRestoreEvent(evt, false)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground hover:bg-muted transition-colors cursor-pointer"
+                        title="Clear the postponed/TBA status while keeping the current date"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        Clear Status
+                      </button>
+                    </>
                   )}
-
-                  <button
-                    type="button"
-                    onClick={() => handleRestoreEvent(evt, false)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground hover:bg-muted transition-colors cursor-pointer"
-                    title="Clear the postponed/TBA status while keeping the current date"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    Clear Status
-                  </button>
 
                   {evt.slug && (
                     <a

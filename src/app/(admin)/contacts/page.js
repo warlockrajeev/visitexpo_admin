@@ -39,7 +39,9 @@ import {
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
 
 export default function ContactInquiriesPage() {
-  const { accessToken } = useAuth();
+  const { accessToken, hasPermission } = useAuth();
+  const canWriteContacts = hasPermission('contacts.write');
+  const canDeleteContacts = hasPermission('contacts.delete');
   
   // Data state
   const [inquiries, setInquiries] = useState([]);
@@ -614,16 +616,20 @@ export default function ContactInquiriesPage() {
 
                     {/* Status Dropdown */}
                     <td className="px-5 py-4 whitespace-nowrap">
-                      <select
-                        value={inq.status}
-                        onChange={(e) => handleStatusChange(inq._id, e.target.value)}
-                        className="rounded-lg border border-border bg-background px-2 py-1 text-xs font-semibold text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
-                      >
-                        <option value="new">New</option>
-                        <option value="in_progress">In Progress</option>
-                        <option value="responded">Responded</option>
-                        <option value="archived">Archived</option>
-                      </select>
+                      {canWriteContacts ? (
+                        <select
+                          value={inq.status}
+                          onChange={(e) => handleStatusChange(inq._id, e.target.value)}
+                          className="rounded-lg border border-border bg-background px-2 py-1 text-xs font-semibold text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
+                        >
+                          <option value="new">New</option>
+                          <option value="in_progress">In Progress</option>
+                          <option value="responded">Responded</option>
+                          <option value="archived">Archived</option>
+                        </select>
+                      ) : (
+                        getStatusBadge(inq.status)
+                      )}
                     </td>
 
                     {/* Actions */}
@@ -649,13 +655,15 @@ export default function ContactInquiriesPage() {
                         </a>
 
                         {/* Delete */}
-                        <button
-                          onClick={() => handleDeleteInquiry(inq._id)}
-                          className="p-1.5 rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors cursor-pointer"
-                          title="Delete Inquiry"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                        {canDeleteContacts && (
+                          <button
+                            onClick={() => handleDeleteInquiry(inq._id)}
+                            className="p-1.5 rounded-lg hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors cursor-pointer"
+                            title="Delete Inquiry"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
 
                       </div>
                     </td>
@@ -766,21 +774,25 @@ export default function ContactInquiriesPage() {
               <div className="pt-2 border-t border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <span className="text-[10px] font-bold text-muted-foreground uppercase block mb-1">Status</span>
-                  <div className="flex items-center gap-2">
-                    {['new', 'in_progress', 'responded', 'archived'].map((st) => (
-                      <button
-                        key={st}
-                        onClick={() => handleStatusChange(selectedInquiry._id, st)}
-                        className={`px-3 py-1 rounded-lg text-xs font-bold border capitalize transition-colors cursor-pointer ${
-                          selectedInquiry.status === st
-                            ? 'bg-primary text-primary-foreground border-primary shadow-xs'
-                            : 'bg-background text-muted-foreground border-border hover:bg-secondary'
-                        }`}
-                      >
-                        {st.replace('_', ' ')}
-                      </button>
-                    ))}
-                  </div>
+                  {canWriteContacts ? (
+                    <div className="flex items-center gap-2">
+                      {['new', 'in_progress', 'responded', 'archived'].map((st) => (
+                        <button
+                          key={st}
+                          onClick={() => handleStatusChange(selectedInquiry._id, st)}
+                          className={`px-3 py-1 rounded-lg text-xs font-bold border capitalize transition-colors cursor-pointer ${
+                            selectedInquiry.status === st
+                              ? 'bg-primary text-primary-foreground border-primary shadow-xs'
+                              : 'bg-background text-muted-foreground border-border hover:bg-secondary'
+                          }`}
+                        >
+                          {st.replace('_', ' ')}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    getStatusBadge(selectedInquiry.status)
+                  )}
                 </div>
 
                 {/* Direct Mail Action */}
@@ -807,32 +819,39 @@ export default function ContactInquiriesPage() {
                 </div>
                 <textarea
                   rows={3}
+                  disabled={!canWriteContacts}
                   placeholder="Add internal notes about communication status, next steps, or assigned team member..."
                   value={adminNotes}
                   onChange={(e) => setAdminNotes(e.target.value)}
-                  className="w-full rounded-xl border border-border bg-background p-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                  className="w-full rounded-xl border border-border bg-background p-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-60"
                 />
-                <button
-                  onClick={handleSaveNotes}
-                  disabled={savingNotes}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-secondary hover:bg-secondary/80 border border-border px-3.5 py-1.5 text-xs font-semibold text-foreground cursor-pointer disabled:opacity-50"
-                >
-                  {savingNotes ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-                  <span>Save Note</span>
-                </button>
+                {canWriteContacts && (
+                  <button
+                    onClick={handleSaveNotes}
+                    disabled={savingNotes}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-secondary hover:bg-secondary/80 border border-border px-3.5 py-1.5 text-xs font-semibold text-foreground cursor-pointer disabled:opacity-50"
+                  >
+                    {savingNotes ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                    <span>Save Note</span>
+                  </button>
+                )}
               </div>
 
             </div>
 
             {/* Modal Footer */}
             <div className="px-6 py-3 border-t border-border bg-muted/20 flex items-center justify-between">
-              <button
-                onClick={() => handleDeleteInquiry(selectedInquiry._id)}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-destructive hover:underline cursor-pointer"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                <span>Delete Inquiry</span>
-              </button>
+              {canDeleteContacts ? (
+                <button
+                  onClick={() => handleDeleteInquiry(selectedInquiry._id)}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-destructive hover:underline cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>Delete Inquiry</span>
+                </button>
+              ) : (
+                <div />
+              )}
 
               <button
                 onClick={() => setSelectedInquiry(null)}

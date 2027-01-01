@@ -66,7 +66,9 @@ const SOURCE_LABELS = {
 };
 
 export default function AdminBoothRequestsPage() {
-  const { accessToken } = useAuth();
+  const { accessToken, hasPermission } = useAuth();
+  const canWriteBooths = hasPermission('contacts.write');
+  const canDeleteBooths = hasPermission('contacts.delete');
 
   const [activeTab, setActiveTab] = useState('queries'); // 'queries' | 'events' | 'history'
   const [requests, setRequests] = useState([]);
@@ -744,18 +746,24 @@ export default function AdminBoothRequestsPage() {
                         </td>
 
                         <td className="py-3.5 px-4">
-                          <select
-                            value={item.status || 'new'}
-                            onChange={(e) => handleQuickStatusChange(item._id, e.target.value)}
-                            className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold border bg-transparent cursor-pointer ${sMeta.badge}`}
-                          >
-                            <option value="new" className="text-zinc-900 bg-white">New Query</option>
-                            <option value="in_progress" className="text-zinc-900 bg-white">In Progress</option>
-                            <option value="responded" className="text-zinc-900 bg-white">Responded</option>
-                            <option value="approved" className="text-zinc-900 bg-white">Approved</option>
-                            <option value="rejected" className="text-zinc-900 bg-white">Rejected</option>
-                            <option value="archived" className="text-zinc-900 bg-white">Archived</option>
-                          </select>
+                          {canWriteBooths ? (
+                            <select
+                              value={item.status || 'new'}
+                              onChange={(e) => handleQuickStatusChange(item._id, e.target.value)}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold border bg-transparent cursor-pointer ${sMeta.badge}`}
+                            >
+                              <option value="new" className="text-zinc-900 bg-white">New Query</option>
+                              <option value="in_progress" className="text-zinc-900 bg-white">In Progress</option>
+                              <option value="responded" className="text-zinc-900 bg-white">Responded</option>
+                              <option value="approved" className="text-zinc-900 bg-white">Approved</option>
+                              <option value="rejected" className="text-zinc-900 bg-white">Rejected</option>
+                              <option value="archived" className="text-zinc-900 bg-white">Archived</option>
+                            </select>
+                          ) : (
+                            <span className={`inline-flex px-2.5 py-1 rounded-lg text-[11px] font-extrabold border ${sMeta.badge}`}>
+                              {sMeta.label}
+                            </span>
+                          )}
                         </td>
 
                         <td className="py-3.5 px-4 text-[11px] text-muted-foreground whitespace-nowrap">
@@ -767,14 +775,16 @@ export default function AdminBoothRequestsPage() {
 
                         <td className="py-3.5 px-4 text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-1.5">
-                            <button
-                              onClick={() => handleOpenNotifyModal(item)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 font-bold text-[11px] transition-colors cursor-pointer"
-                              title="Send count-only booth request email to organizer"
-                            >
-                              <Send className="w-3.5 h-3.5" />
-                              Notify
-                            </button>
+                            {canWriteBooths && (
+                              <button
+                                onClick={() => handleOpenNotifyModal(item)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 font-bold text-[11px] transition-colors cursor-pointer"
+                                title="Send count-only booth request email to organizer"
+                              >
+                                <Send className="w-3.5 h-3.5" />
+                                Notify
+                              </button>
+                            )}
                             <button
                               onClick={() => handleOpenDetail(item)}
                               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 font-bold text-[11px] transition-colors cursor-pointer"
@@ -782,18 +792,20 @@ export default function AdminBoothRequestsPage() {
                               <Eye className="w-3.5 h-3.5" />
                               View
                             </button>
-                            <button
-                              onClick={() => handleDelete(item._id)}
-                              disabled={deletingId === item._id}
-                              className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 transition-colors cursor-pointer disabled:opacity-50"
-                              title="Delete query"
-                            >
-                              {deletingId === item._id ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              ) : (
-                                <Trash2 className="w-3.5 h-3.5" />
-                              )}
-                            </button>
+                            {canDeleteBooths && (
+                              <button
+                                onClick={() => handleDelete(item._id)}
+                                disabled={deletingId === item._id}
+                                className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 transition-colors cursor-pointer disabled:opacity-50"
+                                title="Delete query"
+                              >
+                                {deletingId === item._id ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -959,13 +971,17 @@ export default function AdminBoothRequestsPage() {
                           </td>
 
                           <td className="py-4 px-4 text-right whitespace-nowrap">
-                            <button
-                              onClick={() => handleOpenNotifyModal(ev)}
-                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs shadow-sm transition-colors cursor-pointer"
-                            >
-                              <Send className="w-3.5 h-3.5" />
-                              Send Count ({ev.totalRequests})
-                            </button>
+                            {canWriteBooths ? (
+                              <button
+                                onClick={() => handleOpenNotifyModal(ev)}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs shadow-sm transition-colors cursor-pointer"
+                              >
+                                <Send className="w-3.5 h-3.5" />
+                                Send Count ({ev.totalRequests})
+                              </button>
+                            ) : (
+                              <span className="text-xs text-muted-foreground">View Only</span>
+                            )}
                           </td>
                         </tr>
                       );
@@ -1121,17 +1137,19 @@ export default function AdminBoothRequestsPage() {
                   </div>
                 </div>
 
-                <button
-                  onClick={() => {
-                    const target = selectedRequest;
-                    setSelectedRequest(null);
-                    handleOpenNotifyModal(target);
-                  }}
-                  className="shrink-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs shadow-sm cursor-pointer"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  Send Count to Organizer
-                </button>
+                {canWriteBooths && (
+                  <button
+                    onClick={() => {
+                      const target = selectedRequest;
+                      setSelectedRequest(null);
+                      handleOpenNotifyModal(target);
+                    }}
+                    className="shrink-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs shadow-sm cursor-pointer"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    Send Count to Organizer
+                  </button>
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
@@ -1166,8 +1184,9 @@ export default function AdminBoothRequestsPage() {
                   <label className="text-xs font-bold text-foreground">Status</label>
                   <select
                     value={modalStatus}
+                    disabled={!canWriteBooths}
                     onChange={(e) => setModalStatus(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-border text-sm font-bold text-foreground"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-border text-sm font-bold text-foreground disabled:opacity-60"
                   >
                     <option value="new">New Query</option>
                     <option value="in_progress">In Progress</option>
@@ -1190,10 +1209,11 @@ export default function AdminBoothRequestsPage() {
                 <label className="text-xs font-bold text-foreground">Admin Internal Notes</label>
                 <textarea
                   rows={3}
+                  disabled={!canWriteBooths}
                   value={adminNotes}
                   onChange={(e) => setAdminNotes(e.target.value)}
                   placeholder="Add pricing shared, stall allocation notes, or follow-up details..."
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-border text-sm text-foreground placeholder:text-muted-foreground resize-none"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-border text-sm text-foreground placeholder:text-muted-foreground resize-none disabled:opacity-60"
                 />
               </div>
 
@@ -1206,14 +1226,16 @@ export default function AdminBoothRequestsPage() {
                   >
                     Close
                   </button>
-                  <button
-                    onClick={handleSaveDetail}
-                    disabled={saving}
-                    className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black text-xs shadow-sm cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
-                  >
-                    {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                    Save Update
-                  </button>
+                  {canWriteBooths && (
+                    <button
+                      onClick={handleSaveDetail}
+                      disabled={saving}
+                      className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black text-xs shadow-sm cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
+                    >
+                      {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      Save Update
+                    </button>
+                  )}
                 </div>
               </div>
             </div>

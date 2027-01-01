@@ -130,7 +130,9 @@ function generateRandomUserData(role = 'organizer') {
 }
 
 export default function RapidCreationPage() {
-  const { accessToken } = useAuth();
+  const { accessToken, hasPermission } = useAuth();
+  const canWriteRapid = hasPermission('rapid_creation.write');
+  const canDeleteRapid = hasPermission('rapid_creation.delete');
 
   // Mode Selection
   const [creationMode, setCreationMode] = useState('single'); // 'single' | 'bulk' | 'engagements'
@@ -664,6 +666,7 @@ export default function RapidCreationPage() {
       )}
 
       {/* Mode Switcher Tabs */}
+      {canWriteRapid && (
       <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-2xl bg-card border border-border w-fit shadow-xs">
         <button
           type="button"
@@ -708,9 +711,10 @@ export default function RapidCreationPage() {
           )}
         </button>
       </div>
+      )}
 
       {/* TAB A: Single User Rapid Creation */}
-      {creationMode === 'single' && (
+      {canWriteRapid && creationMode === 'single' && (
         <div className="bg-card border border-border rounded-3xl p-6 md:p-8 shadow-sm space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-border gap-4">
             <div>
@@ -947,7 +951,7 @@ export default function RapidCreationPage() {
       )}
 
       {/* TAB B: Bulk / Batch Generator */}
-      {creationMode === 'bulk' && (
+      {canWriteRapid && creationMode === 'bulk' && (
         <div className="bg-card border border-border rounded-3xl p-6 md:p-8 shadow-sm space-y-6">
           <div className="pb-4 border-b border-border">
             <h3 className="text-base font-bold text-foreground flex items-center gap-2">
@@ -1067,6 +1071,7 @@ export default function RapidCreationPage() {
       {/* TAB C: Dummy Followers & Interested Generator */}
       {creationMode === 'engagements' && (
         <div className="space-y-6">
+          {canWriteRapid && (
           <form
             onSubmit={handleCreateDummyEngagements}
             className="bg-card border border-border rounded-3xl p-6 md:p-8 shadow-sm space-y-6"
@@ -1306,6 +1311,7 @@ export default function RapidCreationPage() {
               </button>
             </div>
           </form>
+          )}
 
           {/* Dummy Followers & Interested Directory */}
           <div className="bg-card border border-border rounded-3xl p-6 md:p-8 shadow-sm space-y-5">
@@ -1351,7 +1357,7 @@ export default function RapidCreationPage() {
                   <option value="follower">Followers</option>
                   <option value="both">Both</option>
                 </select>
-                {dummyEngCounts.totalDummy > 0 && (
+                {canDeleteRapid && dummyEngCounts.totalDummy > 0 && (
                   <button
                     type="button"
                     disabled={clearingDummyEngs}
@@ -1437,19 +1443,21 @@ export default function RapidCreationPage() {
                               {eng.createdAt ? new Date(eng.createdAt).toLocaleDateString() : '—'}
                             </td>
                             <td className="py-3 px-4 text-right">
-                              <button
-                                type="button"
-                                disabled={deletingDummyEngId === eng._id}
-                                onClick={() => handleDeleteDummyEngagement(eng._id, eng.userName)}
-                                className="p-1.5 rounded-lg text-muted-foreground hover:text-rose-600 hover:bg-rose-500/10 transition-colors cursor-pointer disabled:opacity-40"
-                                title="Delete Dummy Engagement"
-                              >
-                                {deletingDummyEngId === eng._id ? (
-                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                ) : (
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                )}
-                              </button>
+                              {canDeleteRapid && (
+                                <button
+                                  type="button"
+                                  disabled={deletingDummyEngId === eng._id}
+                                  onClick={() => handleDeleteDummyEngagement(eng._id, eng.userName)}
+                                  className="p-1.5 rounded-lg text-muted-foreground hover:text-rose-600 hover:bg-rose-500/10 transition-colors cursor-pointer disabled:opacity-40"
+                                  title="Delete Dummy Engagement"
+                                >
+                                  {deletingDummyEngId === eng._id ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  ) : (
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  )}
+                                </button>
+                              )}
                             </td>
                           </tr>
                         );
@@ -1572,8 +1580,8 @@ export default function RapidCreationPage() {
                   <th className="py-3.5 px-4">Role</th>
                   <th className="py-3.5 px-4">Organization / Company</th>
                   <th className="py-3.5 px-4">Contact Phone</th>
-                  <th className="py-3.5 px-4">Login Action</th>
-                  <th className="py-3.5 px-4 text-right">Delete</th>
+                  {canWriteRapid && <th className="py-3.5 px-4">Login Action</th>}
+                  {canDeleteRapid && <th className="py-3.5 px-4 text-right">Delete</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -1662,42 +1670,46 @@ export default function RapidCreationPage() {
                       </td>
 
                       {/* LOGIN BUTTON (Required by User Prompt) */}
-                      <td className="py-3.5 px-4">
-                        <button
-                          type="button"
-                          onClick={() => handleImpersonateLogin(u)}
-                          disabled={impersonatingId === u._id}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 transition-all cursor-pointer active:scale-95 shadow-xs disabled:opacity-50"
-                          title="Open user's account dashboard in new tab"
-                        >
-                          {impersonatingId === u._id ? (
-                            <>
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Logging In...
-                            </>
-                          ) : (
-                            <>
-                              <ExternalLink className="h-3.5 w-3.5" /> Login to Dashboard
-                            </>
-                          )}
-                        </button>
-                      </td>
+                      {canWriteRapid && (
+                        <td className="py-3.5 px-4">
+                          <button
+                            type="button"
+                            onClick={() => handleImpersonateLogin(u)}
+                            disabled={impersonatingId === u._id}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 transition-all cursor-pointer active:scale-95 shadow-xs disabled:opacity-50"
+                            title="Open user's account dashboard in new tab"
+                          >
+                            {impersonatingId === u._id ? (
+                              <>
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" /> Logging In...
+                              </>
+                            ) : (
+                              <>
+                                <ExternalLink className="h-3.5 w-3.5" /> Login to Dashboard
+                              </>
+                            )}
+                          </button>
+                        </td>
+                      )}
 
                       {/* Delete */}
-                      <td className="py-3.5 px-4 text-right">
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteUser(u._id, u.name)}
-                          disabled={deletingId === u._id}
-                          className="p-1.5 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-all cursor-pointer active:scale-90"
-                          title="Delete User"
-                        >
-                          {deletingId === u._id ? (
-                            <Loader2 className="h-4 w-4 animate-spin text-destructive" />
-                          ) : (
-                            <Trash2 className="h-4 w-4" />
-                          )}
-                        </button>
-                      </td>
+                      {canDeleteRapid && (
+                        <td className="py-3.5 px-4 text-right">
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteUser(u._id, u.name)}
+                            disabled={deletingId === u._id}
+                            className="p-1.5 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-all cursor-pointer active:scale-90"
+                            title="Delete User"
+                          >
+                            {deletingId === u._id ? (
+                              <Loader2 className="h-4 w-4 animate-spin text-destructive" />
+                            ) : (
+                              <Trash2 className="h-4 w-4" />
+                            )}
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}

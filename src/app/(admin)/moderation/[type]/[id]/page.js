@@ -64,7 +64,8 @@ export default function ModerationDetailPage() {
 
 function StandardModerationDetailView({ type, id }) {
   const router = useRouter();
-  const { accessToken } = useAuth();
+  const { accessToken, hasPermission } = useAuth();
+  const canWriteModeration = hasPermission('moderation.write');
 
   // Data States
   const [data, setData] = useState(null);
@@ -302,12 +303,14 @@ function StandardModerationDetailView({ type, id }) {
           >
             Queue List
           </Link>
-          <button
-            onClick={handleOpenEmailModal}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-primary/20 bg-primary/10 hover:bg-primary/20 text-xs font-bold text-primary transition-all"
-          >
-            <Mail className="h-3.5 w-3.5" /> Send Email
-          </button>
+          {canWriteModeration && (
+            <button
+              onClick={handleOpenEmailModal}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-primary/20 bg-primary/10 hover:bg-primary/20 text-xs font-bold text-primary transition-all"
+            >
+              <Mail className="h-3.5 w-3.5" /> Send Email
+            </button>
+          )}
         </div>
       </div>
 
@@ -360,7 +363,7 @@ function StandardModerationDetailView({ type, id }) {
         </div>
 
         {/* Primary Approval Buttons (only for exhibitors, claims, and events — user accounts auto-approve) */}
-        {type !== 'organizers' && (
+        {type !== 'organizers' && canWriteModeration && (
           <div className="flex flex-wrap items-center gap-3">
             {currentStatus === 'pending' ? (
               <>
@@ -492,12 +495,14 @@ function StandardModerationDetailView({ type, id }) {
                     ) : (
                       <div className="flex items-center justify-between mt-1">
                         <p className="text-lg font-black text-foreground">{data.boothNumber || 'TBD / Not Assigned'}</p>
-                        <button
-                          onClick={() => setEditingBooth(true)}
-                          className="text-xs text-primary hover:underline font-bold flex items-center gap-1"
-                        >
-                          <Edit3 className="h-3.5 w-3.5" /> Edit Booth
-                        </button>
+                        {canWriteModeration && (
+                          <button
+                            onClick={() => setEditingBooth(true)}
+                            className="text-xs text-primary hover:underline font-bold flex items-center gap-1"
+                          >
+                            <Edit3 className="h-3.5 w-3.5" /> Edit Booth
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>

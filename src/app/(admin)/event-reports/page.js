@@ -59,7 +59,8 @@ function formatExactDateTime(dateInput) {
 }
 
 export default function EventReportsPage() {
-  const { accessToken, loading: authLoading } = useAuth();
+  const { accessToken, loading: authLoading, hasPermission } = useAuth();
+  const canWriteReports = hasPermission('event_reports.write');
   const [reports, setReports] = useState([]);
   const [counts, setCounts] = useState({
     all: 0,
@@ -398,9 +399,9 @@ export default function EventReportsPage() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-3 pt-0.5 text-[11px]">
-                      {report.eventId && /^[0-9a-fA-F]{24}$/.test(report.eventId) && (
+                      {report.eventId && /^[0-9a-fA-F]{24}$/.test(report.eventId) && (hasPermission('events.read') || hasPermission('moderation.read')) && (
                         <Link
-                          href={`/events/${report.eventId}`}
+                          href={hasPermission('events.read') ? `/events/${report.eventId}` : `/moderation/events/${report.eventId}`}
                           className="inline-flex items-center gap-1 font-bold text-primary hover:underline"
                         >
                           <span>Inspect Event in Admin</span>
@@ -422,32 +423,34 @@ export default function EventReportsPage() {
                   </div>
 
                   {/* Status Update Controls */}
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {report.status !== 'resolved' && (
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => updateStatus(report._id, 'resolved')}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        <span>Mark Issue Fixed</span>
-                      </button>
-                    )}
+                  {canWriteReports && (
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {report.status !== 'resolved' && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => updateStatus(report._id, 'resolved')}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 text-xs font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          <span>Mark Issue Fixed</span>
+                        </button>
+                      )}
 
-                    <select
-                      value={report.status}
-                      disabled={isBusy}
-                      onChange={(event) => updateStatus(report._id, event.target.value)}
-                      className="rounded-xl border border-border bg-background px-3 py-2 text-xs font-bold text-foreground disabled:opacity-50 cursor-pointer"
-                      aria-label={`Update status for report about ${report.eventTitle}`}
-                    >
-                      <option value="pending">Pending</option>
-                      <option value="reviewing">Reviewing</option>
-                      <option value="resolved">Resolved</option>
-                      <option value="dismissed">Dismissed</option>
-                    </select>
-                  </div>
+                      <select
+                        value={report.status}
+                        disabled={isBusy}
+                        onChange={(event) => updateStatus(report._id, event.target.value)}
+                        className="rounded-xl border border-border bg-background px-3 py-2 text-xs font-bold text-foreground disabled:opacity-50 cursor-pointer"
+                        aria-label={`Update status for report about ${report.eventTitle}`}
+                      >
+                        <option value="pending">Pending</option>
+                        <option value="reviewing">Reviewing</option>
+                        <option value="resolved">Resolved</option>
+                        <option value="dismissed">Dismissed</option>
+                      </select>
+                    </div>
+                  )}
                 </div>
 
                 {/* Body: Issue Description + Complete Reporter Profile Details */}
@@ -527,49 +530,51 @@ export default function EventReportsPage() {
                           )}
 
                           {/* Admin Reply Composer */}
-                          <div className="pt-2 border-t border-border/70 space-y-2">
-                            <textarea
-                              rows={2}
-                              value={replyDrafts[report._id] || ''}
-                              onChange={(e) =>
-                                setReplyDrafts((prev) => ({ ...prev, [report._id]: e.target.value }))
-                              }
-                              onFocus={() => {
-                                if (Number(report.unreadByAdmin || 0) > 0) {
-                                  markReportReadByAdmin(report._id);
+                          {canWriteReports && (
+                            <div className="pt-2 border-t border-border/70 space-y-2">
+                              <textarea
+                                rows={2}
+                                value={replyDrafts[report._id] || ''}
+                                onChange={(e) =>
+                                  setReplyDrafts((prev) => ({ ...prev, [report._id]: e.target.value }))
                                 }
-                              }}
-                              placeholder="Write a reply or resolution update to the reporter (visible in their dashboard)..."
-                              className="w-full rounded-xl border border-border bg-background p-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 resize-none"
-                            />
-                            <div className="flex flex-wrap items-center justify-end gap-2">
-                              <button
-                                type="button"
-                                disabled={isBusy || !(replyDrafts[report._id] || '').trim()}
-                                onClick={() => handleSendAdminReply(report, false)}
-                                className="inline-flex items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 hover:bg-primary hover:text-primary-foreground text-primary px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer disabled:opacity-40"
-                              >
-                                {replyingId === report._id ? (
-                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                ) : (
-                                  <Send className="h-3.5 w-3.5" />
-                                )}
-                                <span>Send Reply</span>
-                              </button>
-
-                              {report.status !== 'resolved' && (
+                                onFocus={() => {
+                                  if (Number(report.unreadByAdmin || 0) > 0) {
+                                    markReportReadByAdmin(report._id);
+                                  }
+                                }}
+                                placeholder="Write a reply or resolution update to the reporter (visible in their dashboard)..."
+                                className="w-full rounded-xl border border-border bg-background p-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 resize-none"
+                              />
+                              <div className="flex flex-wrap items-center justify-end gap-2">
                                 <button
                                   type="button"
-                                  disabled={isBusy}
-                                  onClick={() => handleSendAdminReply(report, true)}
-                                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer disabled:opacity-40"
+                                  disabled={isBusy || !(replyDrafts[report._id] || '').trim()}
+                                  onClick={() => handleSendAdminReply(report, false)}
+                                  className="inline-flex items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 hover:bg-primary hover:text-primary-foreground text-primary px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer disabled:opacity-40"
                                 >
-                                  <CheckCircle2 className="h-3.5 w-3.5" />
-                                  <span>Reply &amp; Mark Fixed</span>
+                                  {replyingId === report._id ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  ) : (
+                                    <Send className="h-3.5 w-3.5" />
+                                  )}
+                                  <span>Send Reply</span>
                                 </button>
-                              )}
+
+                                {report.status !== 'resolved' && (
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => handleSendAdminReply(report, true)}
+                                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer disabled:opacity-40"
+                                  >
+                                    <CheckCircle2 className="h-3.5 w-3.5" />
+                                    <span>Reply &amp; Mark Fixed</span>
+                                  </button>
+                                )}
+                              </div>
                             </div>
-                          </div>
+                          )}
                         </>
                       )}
                     </div>

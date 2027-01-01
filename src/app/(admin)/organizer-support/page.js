@@ -22,7 +22,8 @@ function formatConversationDate(value) {
 }
 
 export default function OrganizerSupportPage() {
-  const { accessToken } = useAuth();
+  const { accessToken, hasPermission } = useAuth();
+  const canWriteSupport = hasPermission('chat_organizers.write');
   const [conversations, setConversations] = useState([]);
   const [activeConversationId, setActiveConversationId] = useState('');
   const [activeConversation, setActiveConversation] = useState(null);
@@ -257,25 +258,31 @@ export default function OrganizerSupportPage() {
                 })}
                 <div ref={messagesEndRef} />
               </div>
-              <form onSubmit={handleSendReply} className="flex items-end gap-2 border-t border-border p-3">
-                <textarea
-                  value={draft}
-                  onChange={(event) => setDraft(event.target.value)}
-                  maxLength={4000}
-                  rows={2}
-                  placeholder="Write a reply..."
-                  aria-label="Reply to organiser"
-                  className="max-h-28 min-h-10 flex-1 resize-y rounded-xl border border-border bg-background px-3 py-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
-                />
-                <button
-                  type="submit"
-                  disabled={!draft.trim() || sending}
-                  aria-label="Send reply"
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-45"
-                >
-                  {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-                </button>
-              </form>
+              {canWriteSupport ? (
+                <form onSubmit={handleSendReply} className="flex items-end gap-2 border-t border-border p-3">
+                  <textarea
+                    value={draft}
+                    onChange={(event) => setDraft(event.target.value)}
+                    maxLength={4000}
+                    rows={2}
+                    placeholder="Write a reply..."
+                    aria-label="Reply to organiser"
+                    className="max-h-28 min-h-10 flex-1 resize-y rounded-xl border border-border bg-background px-3 py-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!draft.trim() || sending}
+                    aria-label="Send reply"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-45"
+                  >
+                    {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                  </button>
+                </form>
+              ) : (
+                <div className="border-t border-border px-4 py-3 text-xs text-muted-foreground bg-muted/20">
+                  Read-only access: Write / Edit permission on Organiser Support Chat is required to send replies.
+                </div>
+              )}
             </>
           ) : (
             <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">

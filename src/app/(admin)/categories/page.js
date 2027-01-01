@@ -222,7 +222,10 @@ const DEFAULT_CATEGORIES = [
 ];
 
 export default function EventCategoriesPage() {
-  const { accessToken } = useAuth();
+  const { accessToken, hasPermission } = useAuth();
+  const canWriteCategories = hasPermission('categories.write');
+  const canDeleteCategories = hasPermission('categories.delete');
+  const canDeleteEvents = hasPermission('events.delete');
   const [categoriesData, setCategoriesData] = useState({
     totalCategories: 11,
     totalEvents: 2010,
@@ -262,7 +265,7 @@ export default function EventCategoriesPage() {
   const [feedbackMsg, setFeedbackMsg] = useState(null);
 
   const openEditCategoryModal = (cat) => {
-    if (!cat) return;
+    if (!cat || !canWriteCategories) return;
     setCategoryToEdit(cat);
     setEditCategoryForm({
       name: cat.name || '',
@@ -276,7 +279,7 @@ export default function EventCategoriesPage() {
 
   const handleSaveCategoryUpdate = async (e) => {
     e.preventDefault();
-    if (!categoryToEdit) return;
+    if (!canWriteCategories || !categoryToEdit) return;
     const trimmedName = String(editCategoryForm.name || '').trim();
     if (!trimmedName) {
       setEditCategoryError('Category name is required.');
@@ -376,7 +379,7 @@ export default function EventCategoriesPage() {
   };
 
   const handleConfirmDeleteCategory = async () => {
-    if (!categoryToDelete) return;
+    if (!canDeleteCategories || !categoryToDelete) return;
     setDeletingCategory(true);
     setFeedbackMsg(null);
 
@@ -434,7 +437,7 @@ export default function EventCategoriesPage() {
   };
 
   const handleConfirmDelete = async () => {
-    if (!eventToDelete) return;
+    if (!canDeleteEvents || !eventToDelete) return;
     setDeleting(true);
     setFeedbackMsg(null);
 
@@ -541,7 +544,7 @@ export default function EventCategoriesPage() {
       }
 
       // 3. Fallback to organizers-directory
-      if (accessToken) {
+      if (accessToken && hasPermission('organizers.read')) {
         const expRes = await axios.get(`${API_URL}/admin/organizers-directory`, {
           headers: { Authorization: `Bearer ${accessToken}` }
         });
@@ -1001,18 +1004,20 @@ export default function EventCategoriesPage() {
                           <span className="text-xs font-black text-foreground px-2.5 py-1 rounded-lg bg-secondary border border-border shadow-2xs whitespace-nowrap">
                             {cat.count.toLocaleString()} Events
                           </span>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              openEditCategoryModal(cat);
-                            }}
-                            className="p-1.5 rounded-lg text-primary hover:bg-primary/15 border border-primary/20 hover:border-primary/40 transition-colors cursor-pointer"
-                            title={`Edit Category "${cat.name}"`}
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                          {cat.isCustom && (
+                          {canWriteCategories && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openEditCategoryModal(cat);
+                              }}
+                              className="p-1.5 rounded-lg text-primary hover:bg-primary/15 border border-primary/20 hover:border-primary/40 transition-colors cursor-pointer"
+                              title={`Edit Category "${cat.name}"`}
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          {canDeleteCategories && cat.isCustom && (
                             <button
                               type="button"
                               onClick={(e) => {
@@ -1127,15 +1132,17 @@ export default function EventCategoriesPage() {
             </div>
 
             <div className="flex items-center gap-2 self-start md:self-auto">
-              <button
-                type="button"
-                onClick={() => openEditCategoryModal(activeCategoryObj)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary/10 hover:bg-primary text-primary hover:text-primary-foreground border border-primary/30 text-xs font-bold transition-all cursor-pointer shadow-xs"
-              >
-                <Edit3 className="w-3.5 h-3.5" />
-                <span>Edit Category</span>
-              </button>
-              {activeCategoryObj.isCustom && (
+              {canWriteCategories && (
+                <button
+                  type="button"
+                  onClick={() => openEditCategoryModal(activeCategoryObj)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary/10 hover:bg-primary text-primary hover:text-primary-foreground border border-primary/30 text-xs font-bold transition-all cursor-pointer shadow-xs"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  <span>Edit Category</span>
+                </button>
+              )}
+              {canDeleteCategories && activeCategoryObj.isCustom && (
                 <button
                   type="button"
                   onClick={() => setCategoryToDelete(activeCategoryObj)}
@@ -1446,15 +1453,17 @@ export default function EventCategoriesPage() {
                             <span>Live Event</span>
                             <ExternalLink className="h-3 w-3 text-primary" />
                           </a>
-                          <button
-                            type="button"
-                            onClick={() => setEventToDelete(evt)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-500/20 bg-red-500/10 text-red-600 hover:bg-red-500/20 text-[11px] font-bold transition-all shadow-2xs cursor-pointer"
-                            title="Delete Event"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            <span>Delete</span>
-                          </button>
+                          {canDeleteEvents && (
+                            <button
+                              type="button"
+                              onClick={() => setEventToDelete(evt)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-500/20 bg-red-500/10 text-red-600 hover:bg-red-500/20 text-[11px] font-bold transition-all shadow-2xs cursor-pointer"
+                              title="Delete Event"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>Delete</span>
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -1522,15 +1531,17 @@ export default function EventCategoriesPage() {
                         <span>View</span>
                         <ExternalLink className="h-3 w-3" />
                       </a>
-                      <button
-                        type="button"
-                        onClick={() => setEventToDelete(evt)}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-red-600 bg-red-500/10 hover:bg-red-500/20 text-xs font-bold transition-all cursor-pointer"
-                        title="Delete Event"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                        <span>Delete</span>
-                      </button>
+                      {canDeleteEvents && (
+                        <button
+                          type="button"
+                          onClick={() => setEventToDelete(evt)}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-red-600 bg-red-500/10 hover:bg-red-500/20 text-xs font-bold transition-all cursor-pointer"
+                          title="Delete Event"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                          <span>Delete</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>

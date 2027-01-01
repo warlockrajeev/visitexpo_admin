@@ -45,9 +45,135 @@ import {
 } from 'lucide-react';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+const PERMISSION_ACTIONS = [
+  { id: 'read', label: 'Read' },
+  { id: 'write', label: 'Write / Edit' },
+  { id: 'delete', label: 'Delete' }
+];
+
+const normalizePermissions = (permissions) => {
+  const expanded = (Array.isArray(permissions) ? permissions : []).flatMap((permission) => {
+    if (typeof permission !== 'string') return [];
+    const separatorIndex = permission.lastIndexOf('.');
+    if (separatorIndex < 0) return [permission];
+
+    const moduleId = permission.slice(0, separatorIndex);
+    const action = permission.slice(separatorIndex + 1);
+    if (action === 'manage' || action === 'access') {
+      return [
+        `${moduleId}.read`,
+        `${moduleId}.write`,
+        `${moduleId}.delete`
+      ];
+    }
+    const normalizedAction =
+      {
+        view: 'read',
+        edit: 'write'
+      }[action] || action;
+
+    if (normalizedAction === 'write' || normalizedAction === 'delete') {
+      return [`${moduleId}.read`, `${moduleId}.${normalizedAction}`];
+    }
+    return [`${moduleId}.${normalizedAction}`];
+  });
+
+  return Array.from(new Set(expanded));
+};
+
+const ACTION_BADGE_STYLES = {
+  read: {
+    short: 'R',
+    label: 'Read',
+    className: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30'
+  },
+  write: {
+    short: 'W',
+    label: 'Write',
+    className: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+  },
+  delete: {
+    short: 'D',
+    label: 'Delete',
+    className: 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30'
+  }
+};
+
+const MODULE_META_FALLBACKS = {
+  dashboard: { label: 'Overview (Dashboard & Metrics)', sections: ['Overview'] },
+  moderation: { label: 'Approval System (Moderation)', sections: ['Approval System'] },
+  events: { label: 'Events Management', sections: ['Events Management', 'Postponed & Dates', 'Expo Reports', 'Banner Spotlight'] },
+  event_reports: { label: 'Event Reports', sections: ['Event Reports'] },
+  categories: { label: 'Event Categories', sections: ['Event Categories'] },
+  sponsors: { label: 'Our Sponsors', sections: ['Our Sponsors'] },
+  faqs: { label: 'FAQ Management', sections: ['FAQ Management'] },
+  reviews: { label: 'Reviews Moderation', sections: ['Reviews Moderation'] },
+  organizers: { label: 'Organisers & Featured', sections: ['Organisers', 'Featured Organisers'] },
+  organizations: { label: 'Organizations', sections: ['Organizations'] },
+  chat_organizers: { label: 'Organiser Chat & Support', sections: ['Live Chat Organisers', 'Organiser Support Chat'] },
+  exhibitors: { label: 'Exhibitors', sections: ['Exhibitors'] },
+  venues: { label: 'Venues & Venue Reports', sections: ['Venues Directory', 'Venue Reports'] },
+  visitors: { label: 'Visitors & Pass Requests', sections: ['Visitors & Pass Requests'] },
+  attendees: { label: 'Attendees & Followers', sections: ['Attendees & Followers'] },
+  users: { label: 'User Management', sections: ['User Management'] },
+  activity: { label: 'Activity Monitor', sections: ['Activity Monitor'] },
+  rapid_creation: { label: 'Rapid Creation', sections: ['Rapid Creation'] },
+  plans: { label: 'Plans Management', sections: ['Plans Management'] },
+  subscriptions: { label: 'Subscriptions & Email Promotions', sections: ['Subscriptions', 'Email Promotions'] },
+  invoices: { label: 'Invoices & Sales', sections: ['Invoices & Sales'] },
+  tickets: { label: 'Support Tickets', sections: ['Support Tickets'] },
+  contacts: { label: 'Inquiries & Requests', sections: ['Contact Inquiries', 'Booth Requests', 'Speaker & VIP Requests'] },
+  subadmins: { label: 'Subadmins & Roles', sections: ['Subadmins & Roles'] },
+  settings: { label: 'CMS & Settings', sections: ['CMS & Settings'] }
+};
+
+const getModuleLabel = (permission) => permission.label
+  .replace(/^(View|Manage|Moderate|Review|Approve & Reject)\s+/i, '');
+
+const getActionPermissionIds = (modulePermissions) => modulePermissions.flatMap(module =>
+  PERMISSION_ACTIONS.map(action => `${module.id}.${action.id}`)
+);
+
+const groupPermissionsByModule = (permissions, moduleInfoMap) => {
+  const normalized = normalizePermissions(permissions);
+  const byModule = new Map();
+
+  normalized.forEach((perm) => {
+    const sep = perm.lastIndexOf('.');
+    if (sep < 0) return;
+    const moduleId = perm.slice(0, sep);
+    const action = perm.slice(sep + 1);
+    if (!['read', 'write', 'delete'].includes(action)) return;
+
+    if (!byModule.has(moduleId)) {
+      const meta = moduleInfoMap.get(moduleId) || MODULE_META_FALLBACKS[moduleId] || {
+        label: moduleId.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+        sections: []
+      };
+      byModule.set(moduleId, {
+        id: moduleId,
+        label: meta.label,
+        sections: Array.isArray(meta.sections) ? meta.sections : [],
+        actions: []
+      });
+    }
+    const entry = byModule.get(moduleId);
+    if (!entry.actions.includes(action)) {
+      entry.actions.push(action);
+    }
+  });
+
+  const order = ['read', 'write', 'delete'];
+  return Array.from(byModule.values()).map((entry) => ({
+    ...entry,
+    actions: entry.actions.sort((a, b) => order.indexOf(a) - order.indexOf(b))
+  }));
+};
 
 export default function SubadminsManagementPage() {
-  const { accessToken, user: currentUser, isSuperAdmin } = useAuth();
+  const { accessToken, user: currentUser, isSuperAdmin, hasPermission, refreshUser } = useAuth();
+  const canWriteSubadmins = hasPermission('subadmins.write');
+  const canDeleteSubadmins = hasPermission('subadmins.delete');
 
   // Data states
   const [subadmins, setSubadmins] = useState([]);
@@ -76,6 +202,46 @@ export default function SubadminsManagementPage() {
     phone: '',
     permissions: []
   });
+  const permissionModules = useMemo(() => modules.map(category => {
+    const groupedModules = new Map();
+    category.permissions.forEach(permission => {
+      const separatorIndex = permission.id.lastIndexOf('.');
+      const id = separatorIndex < 0 ? permission.id : permission.id.slice(0, separatorIndex);
+      const current = groupedModules.get(id);
+      const fallback = MODULE_META_FALLBACKS[id] || {};
+      if (!current || permission.id.endsWith('.manage')) {
+        groupedModules.set(id, {
+          id,
+          label: getModuleLabel(permission) || fallback.label || id,
+          description: permission.description || current?.description || '',
+          sections:
+            Array.isArray(permission.sections) && permission.sections.length > 0
+              ? permission.sections
+              : current?.sections?.length
+                ? current.sections
+                : fallback.sections || []
+        });
+      }
+    });
+
+    return {
+      category: category.category,
+      permissionModules: Array.from(groupedModules.values())
+    };
+  }), [modules]);
+
+  const moduleInfoById = useMemo(() => {
+    const map = new Map();
+    permissionModules.forEach((cat) => {
+      cat.permissionModules.forEach((m) => map.set(m.id, m));
+    });
+    return map;
+  }, [permissionModules]);
+
+  const selectedModuleSummary = useMemo(
+    () => groupPermissionsByModule(form.permissions, moduleInfoById),
+    [form.permissions, moduleInfoById]
+  );
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -174,7 +340,7 @@ export default function SubadminsManagementPage() {
       adminRole: defaultPreset ? defaultPreset.name : 'Event Operations Lead',
       status: 'active',
       phone: '',
-      permissions: defaultPreset ? [...defaultPreset.permissions] : []
+      permissions: defaultPreset ? normalizePermissions(defaultPreset.permissions) : []
     });
     setIsModalOpen(true);
   };
@@ -191,27 +357,59 @@ export default function SubadminsManagementPage() {
       adminRole: subadmin.adminRole || 'Sub Administrator',
       status: subadmin.status || (subadmin.isSuspended ? 'suspended' : 'active'),
       phone: subadmin.phone || '',
-      permissions: Array.isArray(subadmin.permissions) ? [...subadmin.permissions] : []
+      permissions: normalizePermissions(subadmin.permissions)
     });
     setIsModalOpen(true);
   };
 
-  // Toggle individual permission checkbox
+  // Toggle individual permission checkbox (Write/Delete auto-enables Read; unchecking Read auto-clears Write & Delete)
   const handleTogglePermission = (permId) => {
-    setForm(prev => {
+    setForm((prev) => {
       const exists = prev.permissions.includes(permId);
+      const separatorIndex = permId.lastIndexOf('.');
+      if (separatorIndex < 0) {
+        return {
+          ...prev,
+          permissions: exists
+            ? prev.permissions.filter((p) => p !== permId)
+            : [...prev.permissions, permId]
+        };
+      }
+
+      const moduleId = permId.slice(0, separatorIndex);
+      const action = permId.slice(separatorIndex + 1);
+
+      if (exists) {
+        // Turning OFF: if Read is unchecked, also uncheck Write & Delete for that module
+        if (action === 'read') {
+          const toRemove = new Set([`${moduleId}.read`, `${moduleId}.write`, `${moduleId}.delete`]);
+          return {
+            ...prev,
+            permissions: prev.permissions.filter((p) => !toRemove.has(p))
+          };
+        }
+        return {
+          ...prev,
+          permissions: prev.permissions.filter((p) => p !== permId)
+        };
+      }
+
+      // Turning ON: if Write or Delete is checked, automatically ensure Read is checked too
+      const nextSet = new Set(prev.permissions);
+      nextSet.add(permId);
+      if (action === 'write' || action === 'delete') {
+        nextSet.add(`${moduleId}.read`);
+      }
       return {
         ...prev,
-        permissions: exists
-          ? prev.permissions.filter(p => p !== permId)
-          : [...prev.permissions, permId]
+        permissions: Array.from(nextSet)
       };
     });
   };
 
   // Toggle whole category permissions
-  const handleToggleCategory = (categoryPerms) => {
-    const ids = categoryPerms.map(p => p.id);
+  const handleToggleCategory = (permissionIds) => {
+    const ids = permissionIds;
     const allSelected = ids.every(id => form.permissions.includes(id));
 
     setForm(prev => {
@@ -234,7 +432,7 @@ export default function SubadminsManagementPage() {
     setForm(prev => ({
       ...prev,
       adminRole: preset.name,
-      permissions: [...preset.permissions]
+      permissions: normalizePermissions(preset.permissions)
     }));
     showFeedback('success', `Applied "${preset.name}" permission template (${preset.permissions.length} permissions)`);
   };
@@ -242,7 +440,9 @@ export default function SubadminsManagementPage() {
   // Select / Deselect All Permissions
   const handleSelectAllPermissions = (select) => {
     if (select) {
-      const allIds = modules.flatMap(m => m.permissions.map(p => p.id));
+      const allIds = permissionModules.flatMap(category =>
+        getActionPermissionIds(category.permissionModules)
+      );
       setForm(prev => ({ ...prev, permissions: allIds }));
     } else {
       setForm(prev => ({ ...prev, permissions: [] }));
@@ -271,7 +471,7 @@ export default function SubadminsManagementPage() {
         adminRole: defaultPreset ? defaultPreset.name : 'Event Operations Lead',
         status: 'active',
         phone: '',
-        permissions: defaultPreset ? [...defaultPreset.permissions] : []
+        permissions: defaultPreset ? normalizePermissions(defaultPreset.permissions) : []
       });
       setShowPassword(false);
     } else {
@@ -284,7 +484,7 @@ export default function SubadminsManagementPage() {
           adminRole: subadmin.adminRole || 'Sub Administrator',
           status: subadmin.status || (subadmin.isSuspended ? 'suspended' : 'active'),
           phone: subadmin.phone || '',
-          permissions: Array.isArray(subadmin.permissions) ? [...subadmin.permissions] : []
+          permissions: normalizePermissions(subadmin.permissions)
         });
         setShowPassword(false);
       }
@@ -348,6 +548,9 @@ export default function SubadminsManagementPage() {
           showFeedback('success', res.data.message || 'Subadmin updated successfully!');
           setIsModalOpen(false);
           fetchSubadminsData(true);
+          if (currentUser && String(currentUser._id || currentUser.id) === String(editingSubadminId) && refreshUser) {
+            refreshUser();
+          }
         }
       }
     } catch (err) {
@@ -459,8 +662,11 @@ export default function SubadminsManagementPage() {
   }, [subadmins, statusFilter, searchQuery]);
 
   const totalAllPermsCount = useMemo(() => {
-    return modules.reduce((acc, m) => acc + (m.permissions?.length || 0), 0);
-  }, [modules]);
+    return permissionModules.reduce(
+      (count, category) => count + category.permissionModules.length * PERMISSION_ACTIONS.length,
+      0
+    );
+  }, [permissionModules]);
 
   return (
     <div className="space-y-6 pb-20 max-w-7xl mx-auto">
@@ -497,13 +703,15 @@ export default function SubadminsManagementPage() {
               Refresh
             </button>
 
-            <button
-              onClick={handleOpenCreateModal}
-              className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-bold text-primary-foreground shadow-sm hover:bg-primary/90 transition-all cursor-pointer"
-            >
-              <UserPlus className="h-4 w-4" />
-              Create Subadmin
-            </button>
+            {canWriteSubadmins && (
+              <button
+                onClick={handleOpenCreateModal}
+                className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-bold text-primary-foreground shadow-sm hover:bg-primary/90 transition-all cursor-pointer"
+              >
+                <UserPlus className="h-4 w-4" />
+                Create Subadmin
+              </button>
+            )}
           </div>
         </div>
 
@@ -598,15 +806,17 @@ export default function SubadminsManagementPage() {
                 </p>
               </div>
 
-              <button
-                onClick={() => {
-                  handleOpenCreateModal();
-                  handleApplyPreset(preset);
-                }}
-                className="w-full text-center text-xs font-bold text-primary hover:bg-primary/10 py-1.5 rounded-xl border border-primary/20 transition-all cursor-pointer"
-              >
-                Use Template →
-              </button>
+              {canWriteSubadmins && (
+                <button
+                  onClick={() => {
+                    handleOpenCreateModal();
+                    handleApplyPreset(preset);
+                  }}
+                  className="w-full text-center text-xs font-bold text-primary hover:bg-primary/10 py-1.5 rounded-xl border border-primary/20 transition-all cursor-pointer"
+                >
+                  Use Template →
+                </button>
+              )}
             </div>
           ))}
         </div>
@@ -689,7 +899,8 @@ export default function SubadminsManagementPage() {
                 {filteredSubadmins.map(sub => {
                   const isSuper = sub.role === 'super_admin';
                   const isSuspended = sub.status === 'suspended' || sub.isSuspended;
-                  const permsCount = isSuper ? totalAllPermsCount : (sub.permissions?.length || 0);
+                  const subPermissions = normalizePermissions(sub.permissions);
+                  const permsCount = isSuper ? totalAllPermsCount : subPermissions.length;
 
                   return (
                     <tr key={sub._id} className="hover:bg-muted/20 transition-colors">
@@ -739,28 +950,55 @@ export default function SubadminsManagementPage() {
                       <td className="px-5 py-4">
                         {isSuper ? (
                           <span className="inline-flex items-center gap-1 text-[11px] font-bold text-purple-600 dark:text-purple-400">
-                            <CheckCircle2 className="h-3.5 w-3.5" /> Full Root Access ({totalAllPermsCount} modules)
+                            <CheckCircle2 className="h-3.5 w-3.5" /> Full Root Access ({totalAllPermsCount} permissions)
                           </span>
-                        ) : (
-                          <div className="space-y-1">
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-xs font-bold bg-muted/60 text-foreground border border-border">
-                              <Key className="h-3 w-3 text-indigo-500" />
-                              {permsCount} of {totalAllPermsCount} permissions
-                            </span>
-                            <div className="flex flex-wrap gap-1 max-w-xs">
-                              {(sub.permissions || []).slice(0, 3).map((p, i) => (
-                                <span key={i} className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-muted/40 text-muted-foreground border border-border/50">
-                                  {p}
+                        ) : (() => {
+                          const grouped = groupPermissionsByModule(subPermissions, moduleInfoById);
+                          return (
+                            <div className="space-y-1.5 max-w-md">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-muted/60 text-foreground border border-border">
+                                  <Key className="h-3 w-3 text-indigo-500" />
+                                  {grouped.length} {grouped.length === 1 ? 'Module' : 'Modules'} · {permsCount} of {totalAllPermsCount} perms
                                 </span>
-                              ))}
-                              {(sub.permissions || []).length > 3 && (
-                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-muted/30 text-muted-foreground">
-                                  +{(sub.permissions || []).length - 3} more
-                                </span>
+                              </div>
+                              {grouped.length === 0 ? (
+                                <span className="text-[11px] text-muted-foreground italic">No module permissions assigned</span>
+                              ) : (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {grouped.slice(0, 5).map((mod) => (
+                                    <div
+                                      key={mod.id}
+                                      title={mod.sections?.length ? `Sidebar sections: ${mod.sections.join(', ')}` : mod.label}
+                                      className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-card border border-border/80 text-[10px] shadow-2xs"
+                                    >
+                                      <span className="font-bold text-foreground">{mod.label}</span>
+                                      <span className="inline-flex items-center gap-0.5">
+                                        {mod.actions.map((act) => {
+                                          const style = ACTION_BADGE_STYLES[act];
+                                          return (
+                                            <span
+                                              key={act}
+                                              title={style?.label || act}
+                                              className={`px-1 py-0.2 rounded text-[9px] font-black border ${style?.className || ''}`}
+                                            >
+                                              {style?.short || act[0].toUpperCase()}
+                                            </span>
+                                          );
+                                        })}
+                                      </span>
+                                    </div>
+                                  ))}
+                                  {grouped.length > 5 && (
+                                    <span className="inline-flex items-center px-2 py-1 rounded-lg bg-muted/40 text-[10px] font-bold text-muted-foreground border border-border/60">
+                                      +{grouped.length - 5} more modules
+                                    </span>
+                                  )}
+                                </div>
                               )}
                             </div>
-                          </div>
-                        )}
+                          );
+                        })()}
                       </td>
 
                       {/* Status */}
@@ -791,45 +1029,57 @@ export default function SubadminsManagementPage() {
                           </span>
                         ) : (
                           <div className="flex items-center justify-end gap-1.5">
-                            {/* Edit Permissions */}
-                            <button
-                              onClick={() => handleOpenEditModal(sub)}
-                              className="p-1.5 rounded-lg border border-border bg-card text-muted-foreground hover:text-foreground hover:bg-secondary transition-all cursor-pointer"
-                              title="Edit Subadmin & Permissions"
-                            >
-                              <Edit className="h-4 w-4" />
-                            </button>
+                            {canWriteSubadmins && (
+                              <>
+                                {/* Edit Permissions */}
+                                <button
+                                  onClick={() => handleOpenEditModal(sub)}
+                                  className="p-1.5 rounded-lg border border-border bg-card text-muted-foreground hover:text-foreground hover:bg-secondary transition-all cursor-pointer"
+                                  title="Edit Subadmin & Permissions"
+                                >
+                                  <Edit className="h-4 w-4" />
+                                </button>
 
-                            {/* Reset Password */}
-                            <button
-                              onClick={() => handleOpenPwModal(sub)}
-                              className="p-1.5 rounded-lg border border-border bg-card text-muted-foreground hover:text-indigo-500 hover:bg-indigo-500/10 transition-all cursor-pointer"
-                              title="Reset Password"
-                            >
-                              <Key className="h-4 w-4" />
-                            </button>
+                                {/* Reset Password */}
+                                <button
+                                  onClick={() => handleOpenPwModal(sub)}
+                                  className="p-1.5 rounded-lg border border-border bg-card text-muted-foreground hover:text-indigo-500 hover:bg-indigo-500/10 transition-all cursor-pointer"
+                                  title="Reset Password"
+                                >
+                                  <Key className="h-4 w-4" />
+                                </button>
 
-                            {/* Suspend / Reactivate */}
-                            <button
-                              onClick={() => handleToggleStatus(sub)}
-                              className={`p-1.5 rounded-lg border border-border bg-card transition-all cursor-pointer ${
-                                isSuspended
-                                  ? 'text-emerald-500 hover:bg-emerald-500/10'
-                                  : 'text-amber-500 hover:bg-amber-500/10'
-                              }`}
-                              title={isSuspended ? 'Reactivate Subadmin' : 'Suspend Subadmin'}
-                            >
-                              {isSuspended ? <UserCheck className="h-4 w-4" /> : <UserX className="h-4 w-4" />}
-                            </button>
+                                {/* Suspend / Reactivate */}
+                                <button
+                                  onClick={() => handleToggleStatus(sub)}
+                                  className={`p-1.5 rounded-lg border border-border bg-card transition-all cursor-pointer ${
+                                    isSuspended
+                                      ? 'text-emerald-500 hover:bg-emerald-500/10'
+                                      : 'text-amber-500 hover:bg-amber-500/10'
+                                  }`}
+                                  title={isSuspended ? 'Reactivate Subadmin' : 'Suspend Subadmin'}
+                                >
+                                  {isSuspended ? <UserCheck className="h-4 w-4" /> : <UserX className="h-4 w-4" />}
+                                </button>
+                              </>
+                            )}
 
-                            {/* Delete */}
-                            <button
-                              onClick={() => handleDeleteSubadmin(sub)}
-                              className="p-1.5 rounded-lg border border-border bg-card text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10 transition-all cursor-pointer"
-                              title="Delete Subadmin"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
+                            {canDeleteSubadmins && (
+                              /* Delete */
+                              <button
+                                onClick={() => handleDeleteSubadmin(sub)}
+                                className="p-1.5 rounded-lg border border-border bg-card text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10 transition-all cursor-pointer"
+                                title="Delete Subadmin"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            )}
+
+                            {!canWriteSubadmins && !canDeleteSubadmins && (
+                              <span className="text-[11px] text-muted-foreground italic pr-2">
+                                Read-only
+                              </span>
+                            )}
                           </div>
                         )}
                       </td>
@@ -1019,18 +1269,65 @@ export default function SubadminsManagementPage() {
 
               {/* Granular Permissions Matrix */}
               <div className="space-y-4 border-t border-border pt-5">
-                <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-                    3. Granular Module Permissions
-                  </h4>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
+                      3. Granular Module Permissions
+                    </h4>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                      Each row shows the exact Admin sidebar section(s) controlled by that module.
+                    </p>
+                  </div>
                   <span className="text-xs font-black text-primary px-3 py-1 rounded-full bg-primary/10 border border-primary/20">
-                    {form.permissions.length} of {totalAllPermsCount} permissions selected
+                    {selectedModuleSummary.length} {selectedModuleSummary.length === 1 ? 'module' : 'modules'} · {form.permissions.length} of {totalAllPermsCount} permissions
                   </span>
                 </div>
 
+                {/* Live Module-Wise Granted Summary */}
+                <div className="rounded-2xl border border-indigo-500/25 bg-indigo-500/5 p-3.5 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
+                      <Layers className="h-3.5 w-3.5" />
+                      Active Access Summary ({selectedModuleSummary.length} {selectedModuleSummary.length === 1 ? 'Module' : 'Modules'} Granted)
+                    </span>
+                    <span className="text-[10px] font-semibold text-muted-foreground">
+                      R = Read · W = Write / Edit · D = Delete
+                    </span>
+                  </div>
+                  {selectedModuleSummary.length === 0 ? (
+                    <p className="text-[11px] text-muted-foreground italic">
+                      No sections selected yet. Tick Read, Write / Edit, or Delete below to grant module access.
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5">
+                      {selectedModuleSummary.map((mod) => (
+                        <div
+                          key={mod.id}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-card border border-border text-[11px] shadow-2xs"
+                        >
+                          <span className="font-bold text-foreground">{mod.label}</span>
+                          <span className="inline-flex items-center gap-1">
+                            {mod.actions.map((act) => {
+                              const style = ACTION_BADGE_STYLES[act];
+                              return (
+                                <span
+                                  key={act}
+                                  className={`px-1.5 py-0.2 rounded-md text-[9px] font-black border ${style?.className || ''}`}
+                                >
+                                  {style?.label || act}
+                                </span>
+                              );
+                            })}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
                 <div className="space-y-4">
-                  {modules.map(mod => {
-                    const modPermIds = mod.permissions.map(p => p.id);
+                  {permissionModules.map(mod => {
+                    const modPermIds = getActionPermissionIds(mod.permissionModules);
                     const selectedInMod = modPermIds.filter(id => form.permissions.includes(id)).length;
                     const allModSelected = selectedInMod === modPermIds.length;
 
@@ -1048,48 +1345,65 @@ export default function SubadminsManagementPage() {
 
                           <button
                             type="button"
-                            onClick={() => handleToggleCategory(mod.permissions)}
+                            onClick={() => handleToggleCategory(modPermIds)}
                             className="text-[11px] font-bold text-primary hover:underline cursor-pointer"
                           >
                             {allModSelected ? 'Deselect Category' : 'Select All in Category'}
                           </button>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                          {mod.permissions.map(perm => {
-                            const isChecked = form.permissions.includes(perm.id);
-
-                            return (
-                              <label
-                                key={perm.id}
-                                className={`flex items-start gap-3 p-3 rounded-xl border transition-all cursor-pointer ${
-                                  isChecked
-                                    ? 'bg-primary/5 border-primary/40 text-foreground'
-                                    : 'bg-card border-border/70 text-muted-foreground hover:border-border'
-                                }`}
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={isChecked}
-                                  onChange={() => handleTogglePermission(perm.id)}
-                                  className="mt-0.5 h-4 w-4 rounded border-border text-primary focus:ring-primary/40 cursor-pointer"
-                                />
-                                <div className="space-y-0.5 text-xs flex-1">
-                                  <div className="flex items-center justify-between">
-                                    <span className="font-bold text-foreground">
-                                      {perm.label}
-                                    </span>
-                                    <span className="text-[9px] font-mono text-muted-foreground">
-                                      {perm.id}
-                                    </span>
+                        <div className="space-y-2.5">
+                          {mod.permissionModules.map(permissionModule => (
+                            <div
+                              key={permissionModule.id}
+                              className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-border/70 bg-card p-3"
+                            >
+                              <div className="space-y-1 min-w-0">
+                                <span className="text-xs font-bold text-foreground block">
+                                  {permissionModule.label}
+                                </span>
+                                {Array.isArray(permissionModule.sections) && permissionModule.sections.length > 0 && (
+                                  <div className="flex flex-wrap items-center gap-1">
+                                    <span className="text-[10px] font-semibold text-muted-foreground">Sidebar:</span>
+                                    {permissionModule.sections.map((sec) => (
+                                      <span
+                                        key={sec}
+                                        className="px-1.5 py-0.2 rounded-md bg-secondary text-[10px] font-semibold text-foreground/80 border border-border/70"
+                                      >
+                                        {sec}
+                                      </span>
+                                    ))}
                                   </div>
-                                  <p className="text-[11px] text-muted-foreground leading-relaxed">
-                                    {perm.description}
+                                )}
+                                {permissionModule.description && (
+                                  <p className="text-[10px] text-muted-foreground leading-snug">
+                                    {permissionModule.description}
                                   </p>
-                                </div>
-                              </label>
-                            );
-                          })}
+                                )}
+                              </div>
+                              <div className="flex flex-wrap gap-3 shrink-0">
+                                {PERMISSION_ACTIONS.map(action => {
+                                  const permissionId = `${permissionModule.id}.${action.id}`;
+                                  const isChecked = form.permissions.includes(permissionId);
+
+                                  return (
+                                    <label
+                                      key={permissionId}
+                                      className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground cursor-pointer"
+                                    >
+                                      <input
+                                        type="checkbox"
+                                        checked={isChecked}
+                                        onChange={() => handleTogglePermission(permissionId)}
+                                        className="h-4 w-4 rounded border-border text-primary focus:ring-primary/40 cursor-pointer"
+                                      />
+                                      {action.label}
+                                    </label>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          ))}
                         </div>
                       </div>
                     );

@@ -321,11 +321,22 @@ function getInitialEditFromUrl() {
 
 export default function AdminEventDetailView({ eventId, source = 'events' }) {
   const router = useRouter();
-  const { accessToken, loading: authLoading } = useAuth();
+  const { accessToken, loading: authLoading, hasPermission } = useAuth();
+  const canWriteEvent =
+    hasPermission('events.write') || (source === 'moderation' && hasPermission('moderation.write'));
+  const canDeleteEvent =
+    hasPermission('events.delete') || (source === 'moderation' && hasPermission('moderation.delete'));
+  const canModerateEvents = hasPermission('moderation.write') || hasPermission('events.write');
 
   const [event, setEvent] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [isEditing, setIsEditing] = useState(getInitialEditFromUrl);
+  const [isEditing, setIsEditing] = useState(() => getInitialEditFromUrl() && canWriteEvent);
+
+  useEffect(() => {
+    if (!authLoading && event && getInitialEditFromUrl() && canWriteEvent) {
+      setIsEditing(true);
+    }
+  }, [authLoading, event?._id, canWriteEvent]);
   // When editing: 'visual' = edit directly inside frontend layout, 'preview' = clean 1:1 visitor preview of unsaved edits
   const [editorMode, setEditorMode] = useState('visual');
   const [activeTab, setActiveTab] = useState('about');
@@ -553,7 +564,7 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
   }, [event, form]);
 
   const handleStartEdit = () => {
-    if (!event) return;
+    if (!event || !canWriteEvent) return;
     setForm(buildEditForm(event));
     setIsEditing(true);
     setEditorMode('visual');
@@ -784,7 +795,7 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
 
   const handleSave = async (e) => {
     e?.preventDefault();
-    if (!form || !event?._id) return;
+    if (!canWriteEvent || !form || !event?._id) return;
     if (!form.title.trim()) {
       setToast({ type: 'error', message: 'Event title is required.' });
       return;
@@ -937,7 +948,7 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
   };
 
   const handleModerateStatus = async (action, reasonValue = '') => {
-    if (!event?._id) return;
+    if (!canModerateEvents || !event?._id) return;
     if (action === 'reject' && !reasonValue.trim()) {
       setRejectionReason('');
       setRejectModalOpen(true);
@@ -991,7 +1002,7 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
   };
 
   const handleForceSyncWp = async () => {
-    if (!event?._id) return;
+    if (!canWriteEvent || !event?._id) return;
     setSyncingWp(true);
     try {
       const res = await axios.post(
@@ -1022,7 +1033,7 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
   };
 
   const handleToggleOrganizerVisibility = async () => {
-    if (!event?._id) return;
+    if (!canWriteEvent || !event?._id) return;
     const currentVisible = Boolean(isEditing && form ? form.showOrganizerDetails : event.showOrganizerDetails);
     const nextPublic = !currentVisible;
     setTogglingOrgVisibility(true);
@@ -1056,7 +1067,7 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
   };
 
   const handleDeleteEvent = async () => {
-    if (!event?._id) return;
+    if (!canDeleteEvent || !event?._id) return;
     const confirmed = await showSweetConfirm({
       title: 'Delete Event Permanently?',
       text: `Are you sure you want to permanently delete "${event.title}"? This cannot be undone.`,
@@ -1550,16 +1561,18 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
         <div className="flex flex-wrap items-center gap-2">
           {!isEditing ? (
             <>
-              <button
-                type="button"
-                onClick={handleStartEdit}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 px-4 py-2 text-xs font-bold text-white shadow-xs transition-all cursor-pointer"
-              >
-                <Edit3 className="h-3.5 w-3.5" />
-                <span>Edit Event</span>
-              </button>
+              {canWriteEvent && (
+                <button
+                  type="button"
+                  onClick={handleStartEdit}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 px-4 py-2 text-xs font-bold text-white shadow-xs transition-all cursor-pointer"
+                >
+                  <Edit3 className="h-3.5 w-3.5" />
+                  <span>Edit Event</span>
+                </button>
+              )}
 
-              {isDraftOrPending ? (
+              {canModerateEvents && isDraftOrPending ? (
                 <>
                   <button
                     type="button"
@@ -1580,7 +1593,7 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
                     <span>Reject</span>
                   </button>
                 </>
-              ) : (
+              ) : canWriteEvent ? (
                 <>
                   <button
                     type="button"
@@ -1595,7 +1608,7 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
                     )}
                     <span>Sync WP</span>
                   </button>
-                  {live.status === 'cancelled' && (
+                  {canModerateEvents && live.status === 'cancelled' && (
                     <button
                       type="button"
                       onClick={() => handleModerateStatus('approve')}
@@ -1607,17 +1620,19 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
                     </button>
                   )}
                 </>
-              )}
+              ) : null}
 
-              <button
-                type="button"
-                onClick={handleDeleteEvent}
-                disabled={actionLoading}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 px-3 py-2 text-xs font-bold text-rose-700 transition-all cursor-pointer"
-                title="Delete Event Permanently"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
+              {canDeleteEvent && (
+                <button
+                  type="button"
+                  onClick={handleDeleteEvent}
+                  disabled={actionLoading}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 px-3 py-2 text-xs font-bold text-rose-700 transition-all cursor-pointer"
+                  title="Delete Event Permanently"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              )}
             </>
           ) : (
             <>
@@ -2572,14 +2587,16 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
                         <Lock className="h-3.5 w-3.5" />
                         Organiser Details card is hidden from public visitors (default).
                       </span>
-                      <button
-                        type="button"
-                        onClick={handleToggleOrganizerVisibility}
-                        disabled={togglingOrgVisibility}
-                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-3 py-1 text-[11px] font-bold text-white cursor-pointer"
-                      >
-                        <Globe className="h-3 w-3" /> Make Public
-                      </button>
+                      {canWriteEvent && (
+                        <button
+                          type="button"
+                          onClick={handleToggleOrganizerVisibility}
+                          disabled={togglingOrgVisibility}
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-3 py-1 text-[11px] font-bold text-white cursor-pointer"
+                        >
+                          <Globe className="h-3 w-3" /> Make Public
+                        </button>
+                      )}
                     </div>
                   ) : (
                     <div
@@ -2609,25 +2626,27 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
                               </>
                             )}
                           </span>
-                          <button
-                            type="button"
-                            onClick={handleToggleOrganizerVisibility}
-                            disabled={togglingOrgVisibility}
-                            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-60 ${
-                              live.showOrganizerDetails
-                                ? 'border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-100'
-                                : 'bg-emerald-600 text-white hover:bg-emerald-700'
-                            }`}
-                          >
-                            {togglingOrgVisibility ? (
-                              <Loader2 className="h-3 w-3 animate-spin" />
-                            ) : live.showOrganizerDetails ? (
-                              <EyeOff className="h-3 w-3" />
-                            ) : (
-                              <Globe className="h-3 w-3" />
-                            )}
-                            <span>{live.showOrganizerDetails ? 'Hide from Public' : 'Make Public'}</span>
-                          </button>
+                          {canWriteEvent && (
+                            <button
+                              type="button"
+                              onClick={handleToggleOrganizerVisibility}
+                              disabled={togglingOrgVisibility}
+                              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-60 ${
+                                live.showOrganizerDetails
+                                  ? 'border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-100'
+                                  : 'bg-emerald-600 text-white hover:bg-emerald-700'
+                              }`}
+                            >
+                              {togglingOrgVisibility ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              ) : live.showOrganizerDetails ? (
+                                <EyeOff className="h-3 w-3" />
+                              ) : (
+                                <Globe className="h-3 w-3" />
+                              )}
+                              <span>{live.showOrganizerDetails ? 'Hide from Public' : 'Make Public'}</span>
+                            </button>
+                          )}
                         </div>
                       )}
 
@@ -4098,25 +4117,27 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
                     ? 'Visible publicly on the event page.'
                     : 'Hidden from public visitors by default.'}
                 </p>
-                <button
-                  type="button"
-                  onClick={handleToggleOrganizerVisibility}
-                  disabled={togglingOrgVisibility}
-                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition-colors shrink-0 cursor-pointer disabled:opacity-60 ${
-                    live.showOrganizerDetails
-                      ? 'border border-zinc-300 bg-white text-zinc-800 hover:bg-zinc-100'
-                      : 'bg-emerald-600 text-white hover:bg-emerald-700'
-                  }`}
-                >
-                  {togglingOrgVisibility ? (
-                    <Loader2 className="h-3 w-3 animate-spin" />
-                  ) : live.showOrganizerDetails ? (
-                    <EyeOff className="h-3 w-3" />
-                  ) : (
-                    <Globe className="h-3 w-3" />
-                  )}
-                  <span>{live.showOrganizerDetails ? 'Hide' : 'Make Public'}</span>
-                </button>
+                {canWriteEvent && (
+                  <button
+                    type="button"
+                    onClick={handleToggleOrganizerVisibility}
+                    disabled={togglingOrgVisibility}
+                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition-colors shrink-0 cursor-pointer disabled:opacity-60 ${
+                      live.showOrganizerDetails
+                        ? 'border border-zinc-300 bg-white text-zinc-800 hover:bg-zinc-100'
+                        : 'bg-emerald-600 text-white hover:bg-emerald-700'
+                    }`}
+                  >
+                    {togglingOrgVisibility ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : live.showOrganizerDetails ? (
+                      <EyeOff className="h-3 w-3" />
+                    ) : (
+                      <Globe className="h-3 w-3" />
+                    )}
+                    <span>{live.showOrganizerDetails ? 'Hide' : 'Make Public'}</span>
+                  </button>
+                )}
               </div>
 
               <div className="space-y-2 text-xs">

@@ -67,7 +67,9 @@ const CATEGORIES = [
 ];
 
 export default function AdminFeaturedOrganizersPage() {
-  const { accessToken } = useAuth();
+  const { accessToken, hasPermission } = useAuth();
+  const canWriteOrganizers = hasPermission('organizers.write');
+  const canDeleteOrganizers = hasPermission('organizers.delete');
   const [loading, setLoading] = useState(true);
   const [items, setItems] = useState([]);
   const [stats, setStats] = useState({
@@ -482,13 +484,15 @@ export default function AdminFeaturedOrganizersPage() {
           >
             <RefreshCw className="h-4 w-4" />
           </button>
-          <button
-            onClick={handleOpenCreateModal}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-extrabold text-xs shadow-md transition-all cursor-pointer"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Add Featured Organiser</span>
-          </button>
+          {canWriteOrganizers && (
+            <button
+              onClick={handleOpenCreateModal}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-extrabold text-xs shadow-md transition-all cursor-pointer"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Add Featured Organiser</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -627,13 +631,15 @@ export default function AdminFeaturedOrganizersPage() {
               {searchQuery ? 'Try clearing your search query or filters.' : 'Click "Add Featured Organiser" to create one directly.'}
             </p>
           </div>
-          <button
-            onClick={handleOpenCreateModal}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground font-bold text-xs"
-          >
-            <Plus className="h-4 w-4" />
-            Add First Organiser
-          </button>
+          {canWriteOrganizers && (
+            <button
+              onClick={handleOpenCreateModal}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground font-bold text-xs"
+            >
+              <Plus className="h-4 w-4" />
+              Add First Organiser
+            </button>
+          )}
         </div>
       ) : (
         <div className="space-y-4">
@@ -788,19 +794,21 @@ export default function AdminFeaturedOrganizersPage() {
                           </div>
                         ) : (
                           <div className="flex flex-col items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => handleToggleActive(item)}
-                              className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden ${
-                                item.isActive ? 'bg-emerald-500' : 'bg-zinc-300 dark:bg-zinc-700'
-                              }`}
-                            >
-                              <span
-                                className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
-                                  item.isActive ? 'translate-x-4' : 'translate-x-0'
+                            {canWriteOrganizers ? (
+                              <button
+                                type="button"
+                                onClick={() => handleToggleActive(item)}
+                                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden ${
+                                  item.isActive ? 'bg-emerald-500' : 'bg-zinc-300 dark:bg-zinc-700'
                                 }`}
-                              />
-                            </button>
+                              >
+                                <span
+                                  className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
+                                    item.isActive ? 'translate-x-4' : 'translate-x-0'
+                                  }`}
+                                />
+                              </button>
+                            ) : null}
                             <span className="text-[10px] font-bold text-muted-foreground">
                               {item.isActive ? 'Active Live' : 'Hidden'}
                             </span>
@@ -812,41 +820,52 @@ export default function AdminFeaturedOrganizersPage() {
                       <td className="py-3.5 px-4 text-right">
                         <div className="flex items-center justify-end gap-1.5">
                           {isPendingReview ? (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => handleOpenApproveModal(item)}
-                                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors cursor-pointer shadow-xs flex items-center gap-1"
-                              >
-                                <Check className="h-3 w-3" />
-                                <span>Approve</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleOpenRejectModal(item)}
-                                className="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400 font-bold text-xs transition-colors cursor-pointer"
-                              >
-                                Reject
-                              </button>
-                            </>
+                            canWriteOrganizers ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenApproveModal(item)}
+                                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors cursor-pointer shadow-xs flex items-center gap-1"
+                                >
+                                  <Check className="h-3 w-3" />
+                                  <span>Approve</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenRejectModal(item)}
+                                  className="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400 font-bold text-xs transition-colors cursor-pointer"
+                                >
+                                  Reject
+                                </button>
+                              </>
+                            ) : (
+                              <span className="text-[11px] text-muted-foreground">View Only</span>
+                            )
                           ) : (
                             <>
-                              <button
-                                type="button"
-                                onClick={() => handleOpenEditModal(item)}
-                                title="Edit Details"
-                                className="h-8 w-8 rounded-lg bg-secondary hover:bg-secondary/80 text-foreground flex items-center justify-center transition-colors cursor-pointer border border-border"
-                              >
-                                <Edit3 className="h-3.5 w-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteOrganizer(item)}
-                                title="Delete Organiser"
-                                className="h-8 w-8 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 flex items-center justify-center transition-colors cursor-pointer border border-rose-500/20"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
+                              {canWriteOrganizers && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenEditModal(item)}
+                                  title="Edit Details"
+                                  className="h-8 w-8 rounded-lg bg-secondary hover:bg-secondary/80 text-foreground flex items-center justify-center transition-colors cursor-pointer border border-border"
+                                >
+                                  <Edit3 className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                              {canDeleteOrganizers && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteOrganizer(item)}
+                                  title="Delete Organiser"
+                                  className="h-8 w-8 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 flex items-center justify-center transition-colors cursor-pointer border border-rose-500/20"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                              {!canWriteOrganizers && !canDeleteOrganizers && (
+                                <span className="text-[11px] text-muted-foreground">View Only</span>
+                              )}
                             </>
                           )}
                         </div>

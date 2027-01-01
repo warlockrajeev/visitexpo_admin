@@ -6,6 +6,7 @@
  */
 
 import React, { useState } from 'react';
+import { useAuth } from '../../../context/AuthContext.js';
 import {
   Settings,
   Database,
@@ -18,6 +19,8 @@ import {
 } from 'lucide-react';
 
 export default function AdminSettingsPage() {
+  const { hasPermission } = useAuth();
+  const canWriteSettings = hasPermission('settings.write');
   const [saveSuccess, setSaveSuccess] = useState('');
   const [backingUp, setBackingUp] = useState(false);
   
@@ -113,21 +116,28 @@ export default function AdminSettingsPage() {
               <label className="flex items-center gap-2 cursor-pointer pt-2">
                 <input
                   type="checkbox"
+                  disabled={!canWriteSettings}
                   checked={cmsForm.maintenanceMode}
                   onChange={(e) => setCmsForm(prev => ({ ...prev, maintenanceMode: e.target.checked }))}
-                  className="h-4.5 w-4.5 rounded border-border bg-background text-primary focus:ring-2 focus:ring-primary"
+                  className="h-4.5 w-4.5 rounded border-border bg-background text-primary focus:ring-2 focus:ring-primary disabled:opacity-50"
                 />
                 <span className="text-sm font-semibold text-foreground">Enable Platform Maintenance Mode</span>
               </label>
               <p className="text-[10px] text-muted-foreground mt-1">If enabled, client organization dashboard portals will block logins and display a maintenance screen.</p>
             </div>
 
-            <button
-              type="submit"
-              className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-all shadow-md"
-            >
-              <Save className="h-4.5 w-4.5" /> Save CMS Changes
-            </button>
+            {canWriteSettings ? (
+              <button
+                type="submit"
+                className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-all shadow-md"
+              >
+                <Save className="h-4.5 w-4.5" /> Save CMS Changes
+              </button>
+            ) : (
+              <p className="text-xs font-semibold text-muted-foreground">
+                Read-only access: Write / Edit permission is required to modify system settings.
+              </p>
+            )}
           </form>
         </div>
 
@@ -146,21 +156,23 @@ export default function AdminSettingsPage() {
             </div>
           </div>
 
-          <button
-            onClick={triggerBackup}
-            disabled={backingUp}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-secondary hover:bg-secondary/80 border border-border py-2.5 text-sm font-semibold text-foreground transition-all shadow-sm"
-          >
-            {backingUp ? (
-              <>
-                <RefreshCw className="h-4.5 w-4.5 animate-spin" /> Archiving...
-              </>
-            ) : (
-              <>
-                <Database className="h-4.5 w-4.5 text-primary" /> Trigger Backup Dump
-              </>
-            )}
-          </button>
+          {canWriteSettings && (
+            <button
+              onClick={triggerBackup}
+              disabled={backingUp}
+              className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-secondary hover:bg-secondary/80 border border-border py-2.5 text-sm font-semibold text-foreground transition-all shadow-sm"
+            >
+              {backingUp ? (
+                <>
+                  <RefreshCw className="h-4.5 w-4.5 animate-spin" /> Archiving...
+                </>
+              ) : (
+                <>
+                  <Database className="h-4.5 w-4.5 text-primary" /> Trigger Backup Dump
+                </>
+              )}
+            </button>
+          )}
         </div>
 
       </div>

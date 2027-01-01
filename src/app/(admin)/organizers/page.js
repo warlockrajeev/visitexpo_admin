@@ -64,7 +64,9 @@ const CATEGORY_COLORS = {
 };
 
 export default function OrganizersPage() {
-  const { accessToken, loading: authLoading } = useAuth();
+  const { accessToken, loading: authLoading, hasPermission } = useAuth();
+  const canDeleteOrganizers = hasPermission('organizers.delete');
+  const canDeleteEvents = hasPermission('events.delete');
   const [data, setData] = useState({
     totalOrganizers: 0,
     totalEvents: 0,
@@ -116,7 +118,7 @@ export default function OrganizersPage() {
   const [deleteEventSubmitting, setDeleteEventSubmitting] = useState(false);
 
   const handleConfirmDeleteEvent = async () => {
-    if (!eventToDelete) return;
+    if (!eventToDelete || !canDeleteEvents) return;
     setDeleteEventSubmitting(true);
     const targetId = eventToDelete.id || eventToDelete.slug || eventToDelete.wpPostId;
 
@@ -422,7 +424,7 @@ export default function OrganizersPage() {
 
   // Delete Organizer Handler
   const handleDeleteOrganizer = async () => {
-    if (!targetDeleteOrg) return;
+    if (!targetDeleteOrg || !canDeleteOrganizers) return;
     setDeleteSubmitting(true);
 
     const targetId = targetDeleteOrg.id || targetDeleteOrg.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
@@ -975,19 +977,21 @@ export default function OrganizersPage() {
 
                     {/* Total Events Count Badge & Delete Button */}
                     <div className="shrink-0 flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setTargetDeleteOrg(org);
-                          setDeleteEventsAlso(false);
-                          setIsDeleteModalOpen(true);
-                        }}
-                        className="p-1.5 rounded-xl border border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-500 hover:text-white transition-all shadow-xs"
-                        title={`Delete organiser ${org.name}`}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                      {canDeleteOrganizers && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setTargetDeleteOrg(org);
+                            setDeleteEventsAlso(false);
+                            setIsDeleteModalOpen(true);
+                          }}
+                          className="p-1.5 rounded-xl border border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-500 hover:text-white transition-all shadow-xs"
+                          title={`Delete organiser ${org.name}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                       <span className="inline-flex items-center px-2.5 py-1 rounded-xl bg-secondary font-black text-xs text-foreground border border-border">
                         {org.count} {org.count === 1 ? 'Event' : 'Events'}
                       </span>
@@ -1108,14 +1112,16 @@ export default function OrganizersPage() {
                                 <ExternalLink className="h-3 w-3" />
                               </a>
                             )}
-                            <button
-                              type="button"
-                              onClick={() => setEventToDelete(evt)}
-                              className="p-1 rounded-md text-red-500 hover:text-red-600 hover:bg-red-500/10 transition-colors cursor-pointer"
-                              title="Delete Event Permanently"
-                            >
-                              <Trash2 className="h-3 w-3" />
-                            </button>
+                            {canDeleteEvents && (
+                              <button
+                                type="button"
+                                onClick={() => setEventToDelete(evt)}
+                                className="p-1 rounded-md text-red-500 hover:text-red-600 hover:bg-red-500/10 transition-colors cursor-pointer"
+                                title="Delete Event Permanently"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </button>
+                            )}
                           </div>
                         </div>
                       );
@@ -1259,18 +1265,20 @@ export default function OrganizersPage() {
                         >
                           Inspect Events ({org.count})
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setTargetDeleteOrg(org);
-                            setDeleteEventsAlso(false);
-                            setIsDeleteModalOpen(true);
-                          }}
-                          className="p-1.5 rounded-xl border border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-500 hover:text-white transition-all shadow-xs"
-                          title="Delete Organiser"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                        {canDeleteOrganizers && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setTargetDeleteOrg(org);
+                              setDeleteEventsAlso(false);
+                              setIsDeleteModalOpen(true);
+                            }}
+                            className="p-1.5 rounded-xl border border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-500 hover:text-white transition-all shadow-xs"
+                            title="Delete Organiser"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -1302,18 +1310,20 @@ export default function OrganizersPage() {
             {/* Modal Header */}
             <div className="p-6 border-b border-border bg-muted/40 relative">
               <div className="absolute top-5 right-5 flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTargetDeleteOrg(selectedOrganizer);
-                    setDeleteEventsAlso(false);
-                    setIsDeleteModalOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-500 hover:text-white transition-all text-xs font-bold shadow-xs"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  <span>Delete Organiser</span>
-                </button>
+                {canDeleteOrganizers && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTargetDeleteOrg(selectedOrganizer);
+                      setDeleteEventsAlso(false);
+                      setIsDeleteModalOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-500 hover:text-white transition-all text-xs font-bold shadow-xs"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Delete Organiser</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setSelectedOrganizer(null)}
@@ -1564,19 +1574,21 @@ export default function OrganizersPage() {
             </div>
 
             <div className="flex items-center gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => {
-                  const toDel = selectedEvent;
-                  setSelectedEvent(null);
-                  setEventToDelete(toDel);
-                }}
-                className="py-2 px-3 rounded-xl bg-red-500/10 text-red-600 border border-red-500/20 text-xs font-bold hover:bg-red-500/20 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-                title="Delete Event Permanently"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                <span>Delete Event</span>
-              </button>
+              {canDeleteEvents && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const toDel = selectedEvent;
+                    setSelectedEvent(null);
+                    setEventToDelete(toDel);
+                  }}
+                  className="py-2 px-3 rounded-xl bg-red-500/10 text-red-600 border border-red-500/20 text-xs font-bold hover:bg-red-500/20 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                  title="Delete Event Permanently"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>Delete Event</span>
+                </button>
+              )}
               {selectedEvent.wpUrl && (
                 <a
                   href={selectedEvent.wpUrl}
@@ -1631,22 +1643,24 @@ export default function OrganizersPage() {
               </p>
             </div>
 
-            <label className="flex items-start gap-2.5 p-3 rounded-xl border border-border bg-secondary/40 cursor-pointer text-xs">
-              <input
-                type="checkbox"
-                checked={deleteEventsAlso}
-                onChange={(e) => setDeleteEventsAlso(e.target.checked)}
-                className="mt-0.5 rounded border-border text-red-600 focus:ring-red-500"
-              />
-              <span className="text-foreground">
-                <strong className="block text-foreground font-semibold">
-                  Also delete all {targetDeleteOrg.count} organized events
-                </strong>
-                <span className="text-[11px] text-muted-foreground">
-                  If unchecked, events remain published under VisitExpo Partner Expos.
+            {canDeleteEvents && (
+              <label className="flex items-start gap-2.5 p-3 rounded-xl border border-border bg-secondary/40 cursor-pointer text-xs">
+                <input
+                  type="checkbox"
+                  checked={deleteEventsAlso}
+                  onChange={(e) => setDeleteEventsAlso(e.target.checked)}
+                  className="mt-0.5 rounded border-border text-red-600 focus:ring-red-500"
+                />
+                <span className="text-foreground">
+                  <strong className="block text-foreground font-semibold">
+                    Also delete all {targetDeleteOrg.count} organized events
+                  </strong>
+                  <span className="text-[11px] text-muted-foreground">
+                    If unchecked, events remain published under VisitExpo Partner Expos.
+                  </span>
                 </span>
-              </span>
-            </label>
+              </label>
+            )}
 
             <div className="flex items-center gap-2.5 pt-2">
               <button

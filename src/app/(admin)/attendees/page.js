@@ -58,7 +58,10 @@ import { getClientUrl } from '../../../utils/clientUrl.js';
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
 
 export default function AttendeesAndFollowersPage() {
-  const { accessToken } = useAuth();
+  const { accessToken, hasPermission } = useAuth();
+  const canWriteAttendees = hasPermission('attendees.write');
+  const canDeleteAttendees = hasPermission('attendees.delete');
+  const canDeleteUsers = hasPermission('users.delete');
 
   // Data State
   const [attendees, setAttendees] = useState([]);
@@ -254,20 +257,23 @@ export default function AttendeesAndFollowersPage() {
   // Delete Attendee Handlers
   const openDeleteAttendeeModal = (att, e) => {
     if (e) e.stopPropagation();
+    if (!canDeleteAttendees) return;
     setTargetDeleteAttendee(att);
     setDeleteAlsoUser(false);
     setIsDeleteModalOpen(true);
   };
 
   const handleDeleteAttendeeConfirm = async () => {
-    if (!targetDeleteAttendee) return;
+    if (!targetDeleteAttendee || !canDeleteAttendees) return;
     setDeletingAttendee(true);
     try {
       const params = new URLSearchParams({
         id: targetDeleteAttendee.id,
-        deleteUser: deleteAlsoUser ? 'true' : 'false'
+        deleteUser: deleteAlsoUser && canDeleteUsers ? 'true' : 'false'
       });
-      const res = await axios.delete(`/api/attendees?${params.toString()}`);
+      const res = await axios.delete(`/api/attendees?${params.toString()}`, {
+        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {}
+      });
       if (res.data?.success) {
         showToast(
           deleteAlsoUser
@@ -512,14 +518,16 @@ export default function AttendeesAndFollowersPage() {
             <span>Export CSV ({filteredAttendees.length})</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => setShowBroadcastModal(true)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold transition-all cursor-pointer shadow-xs"
-          >
-            <Send className="h-3.5 w-3.5" />
-            <span>Broadcast Alert</span>
-          </button>
+          {canWriteAttendees && (
+            <button
+              type="button"
+              onClick={() => setShowBroadcastModal(true)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold transition-all cursor-pointer shadow-xs"
+            >
+              <Send className="h-3.5 w-3.5" />
+              <span>Broadcast Alert</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -1243,14 +1251,16 @@ export default function AttendeesAndFollowersPage() {
                           <Eye className="h-3.5 w-3.5 text-primary" />
                           <span>Details</span>
                         </button>
-                        <button
-                          type="button"
-                          onClick={(e) => openDeleteAttendeeModal(att, e)}
-                          className="p-1.5 rounded-lg border border-transparent hover:border-rose-500/20 text-muted-foreground hover:text-rose-600 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                          title="Delete Attendee"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                        {canDeleteAttendees && (
+                          <button
+                            type="button"
+                            onClick={(e) => openDeleteAttendeeModal(att, e)}
+                            className="p-1.5 rounded-lg border border-transparent hover:border-rose-500/20 text-muted-foreground hover:text-rose-600 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                            title="Delete Attendee"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
                       </div>
                     </td>
 
@@ -1361,14 +1371,16 @@ export default function AttendeesAndFollowersPage() {
                       <span>Inspect</span>
                       <ArrowRight className="h-3 w-3" />
                     </button>
-                    <button
-                      type="button"
-                      onClick={(e) => openDeleteAttendeeModal(att, e)}
-                      className="p-1.5 rounded-lg border border-border bg-card hover:bg-rose-500/10 text-muted-foreground hover:text-rose-600 hover:border-rose-500/30 transition-all cursor-pointer"
-                      title="Delete Attendee"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    {canDeleteAttendees && (
+                      <button
+                        type="button"
+                        onClick={(e) => openDeleteAttendeeModal(att, e)}
+                        className="p-1.5 rounded-lg border border-border bg-card hover:bg-rose-500/10 text-muted-foreground hover:text-rose-600 hover:border-rose-500/30 transition-all cursor-pointer"
+                        title="Delete Attendee"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1577,25 +1589,29 @@ export default function AttendeesAndFollowersPage() {
             {/* Modal Footer */}
             <div className="flex items-center justify-between pt-2 border-t border-border flex-wrap gap-2">
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    showToast(`Verification status toggled for ${selectedAttendee.name}`);
-                    setSelectedAttendee(null);
-                  }}
-                  className="px-3.5 py-2 rounded-xl border border-border hover:bg-secondary text-xs font-bold cursor-pointer"
-                >
-                  Toggle Verified Status
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => openDeleteAttendeeModal(selectedAttendee, e)}
-                  className="px-3.5 py-2 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 transition-colors"
-                  title="Delete this attendee record"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  <span>Delete Attendee</span>
-                </button>
+                {canWriteAttendees && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      showToast(`Verification status toggled for ${selectedAttendee.name}`);
+                      setSelectedAttendee(null);
+                    }}
+                    className="px-3.5 py-2 rounded-xl border border-border hover:bg-secondary text-xs font-bold cursor-pointer"
+                  >
+                    Toggle Verified Status
+                  </button>
+                )}
+                {canDeleteAttendees && (
+                  <button
+                    type="button"
+                    onClick={(e) => openDeleteAttendeeModal(selectedAttendee, e)}
+                    className="px-3.5 py-2 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 transition-colors"
+                    title="Delete this attendee record"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Delete Attendee</span>
+                  </button>
+                )}
               </div>
 
               <div className="flex items-center gap-2">
@@ -1755,31 +1771,33 @@ export default function AttendeesAndFollowersPage() {
             </div>
 
             {/* Checkbox: Also Delete User & All Platform Data */}
-            <div className="p-3.5 rounded-xl border border-rose-500/20 bg-rose-500/5 space-y-2">
-              <label className="flex items-start gap-2.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={deleteAlsoUser}
-                  onChange={(e) => setDeleteAlsoUser(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-border text-rose-600 focus:ring-rose-500 cursor-pointer"
-                />
-                <div className="text-xs">
-                  <span className="font-bold text-foreground block">
-                    Also permanently delete user account &amp; ALL platform data
-                  </span>
-                  <span className="text-[11px] text-muted-foreground">
-                    Erases this user's account ({targetDeleteAttendee.email}), all their visitor passes, exhibitor applications, orders, reviews, inquiries, and notifications across the entire platform.
-                  </span>
-                </div>
-              </label>
+            {canDeleteUsers && (
+              <div className="p-3.5 rounded-xl border border-rose-500/20 bg-rose-500/5 space-y-2">
+                <label className="flex items-start gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={deleteAlsoUser}
+                    onChange={(e) => setDeleteAlsoUser(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-border text-rose-600 focus:ring-rose-500 cursor-pointer"
+                  />
+                  <div className="text-xs">
+                    <span className="font-bold text-foreground block">
+                      Also permanently delete user account &amp; ALL platform data
+                    </span>
+                    <span className="text-[11px] text-muted-foreground">
+                      Erases this user's account ({targetDeleteAttendee.email}), all their visitor passes, exhibitor applications, orders, reviews, inquiries, and notifications across the entire platform.
+                    </span>
+                  </div>
+                </label>
 
-              {deleteAlsoUser && (
-                <div className="p-2 rounded-lg bg-rose-500/10 border border-rose-500/30 text-[11px] text-rose-600 dark:text-rose-400 font-semibold flex items-center gap-1.5">
-                  <AlertTriangle className="h-4 w-4 shrink-0" />
-                  <span>Warning: This action is permanent and cannot be undone.</span>
-                </div>
-              )}
-            </div>
+                {deleteAlsoUser && (
+                  <div className="p-2 rounded-lg bg-rose-500/10 border border-rose-500/30 text-[11px] text-rose-600 dark:text-rose-400 font-semibold flex items-center gap-1.5">
+                    <AlertTriangle className="h-4 w-4 shrink-0" />
+                    <span>Warning: This action is permanent and cannot be undone.</span>
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-border text-xs">
               <button

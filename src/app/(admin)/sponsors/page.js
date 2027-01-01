@@ -22,6 +22,7 @@ import {
   Calendar,
   Mail,
   Phone,
+  Edit3,
   Trash2,
   Filter,
   CheckCircle2,
@@ -174,7 +175,10 @@ const TIER_STYLES = {
 };
 
 export default function SponsorsPage() {
-  const { accessToken } = useAuth();
+  const { accessToken, hasPermission } = useAuth();
+  const canWriteSponsors = hasPermission('sponsors.write');
+  const canDeleteSponsors = hasPermission('sponsors.delete');
+  const canReadCategories = hasPermission('categories.read');
   const [sponsors, setSponsors] = useState(FALLBACK_SPONSORS);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -185,8 +189,9 @@ export default function SponsorsPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(5);
 
-  // Add Sponsor Modal State
+  // Add / Edit Sponsor Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingSponsorId, setEditingSponsorId] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
   const [newSponsor, setNewSponsor] = useState({
@@ -317,9 +322,61 @@ export default function SponsorsPage() {
     };
   }, [sponsors]);
 
-  // Handle Sponsor Creation
+  const resetSponsorForm = () => {
+    setEditingSponsorId(null);
+    setFormError('');
+    setNewSponsor({
+      name: '',
+      tier: 'gold',
+      website: '',
+      logo: '',
+      isExhibitor: true,
+      eventTitle: '',
+      eventId: '',
+      boothNumber: '',
+      boothSize: '',
+      boothLocation: '',
+      contactName: '',
+      contactEmail: '',
+      contactPhone: ''
+    });
+  };
+
+  const handleOpenCreateSponsor = () => {
+    if (!canWriteSponsors) return;
+    resetSponsorForm();
+    setIsModalOpen(true);
+  };
+
+  const handleOpenEditSponsor = (sponsor) => {
+    if (!canWriteSponsors || !sponsor) return;
+    setEditingSponsorId(sponsor._id);
+    setFormError('');
+    setNewSponsor({
+      name: sponsor.name || '',
+      tier: sponsor.tier || 'gold',
+      website: sponsor.website || '',
+      logo: sponsor.logo || '',
+      isExhibitor: Boolean(sponsor.isExhibitor),
+      eventTitle: sponsor.eventTitle || sponsor.event?.title || '',
+      eventId: sponsor.eventId || '',
+      boothNumber: sponsor.boothDetails?.boothNumber || '',
+      boothSize: sponsor.boothDetails?.size || '',
+      boothLocation: sponsor.boothDetails?.location || '',
+      contactName: sponsor.contactPerson?.name || '',
+      contactEmail: sponsor.contactPerson?.email || '',
+      contactPhone: sponsor.contactPerson?.phone || ''
+    });
+    setIsModalOpen(true);
+  };
+
+  // Handle Sponsor Creation / Update
   const handleCreateSponsor = async (e) => {
     e.preventDefault();
+    if (!canWriteSponsors) {
+      setFormError('You do not have Write / Edit permission for Sponsors & Partners.');
+      return;
+    }
     setFormError('');
     if (!newSponsor.name.trim()) {
       setFormError('Sponsor company name is required.');
@@ -350,49 +407,31 @@ export default function SponsorsPage() {
         }
       };
 
-      try {
+      if (editingSponsorId) {
+        const res = await axios.put(`${API_URL}/admin/sponsors/${editingSponsorId}`, payload, {
+          headers: { Authorization: `Bearer ${accessToken}` }
+        });
+        if (res.data?.success && res.data?.data) {
+          setSponsors((prev) =>
+            prev.map((s) => (s._id === editingSponsorId ? res.data.data : s))
+          );
+          setFeedback({ type: 'success', message: `Sponsor "${newSponsor.name}" updated successfully!` });
+        }
+      } else {
         const res = await axios.post(`${API_URL}/admin/sponsors`, payload, {
           headers: { Authorization: `Bearer ${accessToken}` }
         });
         if (res.data?.success && res.data?.data) {
           setSponsors((prev) => [res.data.data, ...prev]);
-        } else {
-          // Local fallback addition
-          const localItem = {
-            _id: `sp_${Date.now()}`,
-            ...payload
-          };
-          setSponsors((prev) => [localItem, ...prev]);
+          setFeedback({ type: 'success', message: `Sponsor "${newSponsor.name}" successfully added!` });
         }
-      } catch (postErr) {
-        console.warn('Backend POST failed, adding locally:', postErr.message);
-        const localItem = {
-          _id: `sp_${Date.now()}`,
-          ...payload
-        };
-        setSponsors((prev) => [localItem, ...prev]);
       }
 
-      setFeedback({ type: 'success', message: `Sponsor "${newSponsor.name}" successfully added!` });
       setTimeout(() => setFeedback(null), 4000);
       setIsModalOpen(false);
-      setNewSponsor({
-        name: '',
-        tier: 'gold',
-        website: '',
-        logo: '',
-        isExhibitor: true,
-        eventTitle: '',
-        eventId: '',
-        boothNumber: '',
-        boothSize: '',
-        boothLocation: '',
-        contactName: '',
-        contactEmail: '',
-        contactPhone: ''
-      });
+      resetSponsorForm();
     } catch (err) {
-      setFormError(err.message || 'Failed to add sponsor');
+      setFormError(err.response?.data?.error || err.response?.data?.message || err.message || 'Failed to save sponsor');
     } finally {
       setSubmitting(false);
     }
@@ -400,21 +439,39 @@ export default function SponsorsPage() {
 
   // Handle Sponsor Deletion
   const handleDeleteSponsor = async (id, name) => {
+    if (!canDeleteSponsors) {
+      setFeedback({ type: 'error', message: 'Access denied: You do not have Delete permission for Sponsors & Partners.' });
+      setTimeout(() => setFeedback(null), 4000);
+      return;
+    }
     if (!confirm(`Are you sure you want to remove ${name} from official sponsors?`)) {
       return;
     }
 
     try {
-      await axios.delete(`${API_URL}/admin/sponsors/${id}`, {
+      const res = await axios.delete(`${API_URL}/admin/sponsors/${id}`, {
         headers: { Authorization: `Bearer ${accessToken}` }
       });
+      if (res.data?.success) {
+        setSponsors((prev) => {
+          const next = prev.filter((s) => s._id !== id);
+          try {
+            if (typeof window !== 'undefined') {
+              sessionStorage.setItem('visitexpo_admin_sponsors_cache', JSON.stringify(next));
+            }
+          } catch (_) {}
+          return next;
+        });
+        setFeedback({ type: 'info', message: `Sponsor "${name}" removed.` });
+        setTimeout(() => setFeedback(null), 3000);
+      }
     } catch (err) {
-      console.warn('Delete backend error (proceeding with local removal):', err.message);
+      setFeedback({
+        type: 'error',
+        message: err.response?.data?.error || err.response?.data?.message || 'Failed to delete sponsor.'
+      });
+      setTimeout(() => setFeedback(null), 4000);
     }
-
-    setSponsors((prev) => prev.filter((s) => s._id !== id));
-    setFeedback({ type: 'info', message: `Sponsor "${name}" removed.` });
-    setTimeout(() => setFeedback(null), 3000);
   };
 
   return (
@@ -425,6 +482,8 @@ export default function SponsorsPage() {
           className={`p-4 rounded-xl border flex items-center justify-between text-sm animate-in fade-in slide-in-from-top-2 duration-300 ${
             feedback.type === 'success'
               ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400'
+              : feedback.type === 'error'
+              ? 'bg-destructive/10 border-destructive/30 text-destructive'
               : 'bg-primary/10 border-primary/30 text-primary'
           }`}
         >
@@ -455,20 +514,24 @@ export default function SponsorsPage() {
         </div>
 
         <div className="flex items-center gap-3">
-          <Link
-            href="/categories"
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-secondary hover:bg-secondary/80 text-foreground text-sm font-semibold border border-border transition-colors shadow-sm"
-          >
-            <Layers className="w-4 h-4 text-primary" />
-            <span>Event Categories</span>
-          </Link>
-          <button
-            onClick={() => setIsModalOpen(true)}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-sm shadow-sm transition-all active:scale-95 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Add New Sponsor</span>
-          </button>
+          {canReadCategories && (
+            <Link
+              href="/categories"
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-secondary hover:bg-secondary/80 text-foreground text-sm font-semibold border border-border transition-colors shadow-sm"
+            >
+              <Layers className="w-4 h-4 text-primary" />
+              <span>Event Categories</span>
+            </Link>
+          )}
+          {canWriteSponsors && (
+            <button
+              onClick={handleOpenCreateSponsor}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-sm shadow-sm transition-all active:scale-95 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add New Sponsor</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -828,13 +891,24 @@ export default function SponsorsPage() {
                         <ArrowUpRight className="w-3 h-3" />
                       </a>
                     )}
-                    <button
-                      onClick={() => handleDeleteSponsor(sponsor._id, sponsor.name)}
-                      className="p-1.5 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
-                      title="Remove sponsor"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    {canWriteSponsors && (
+                      <button
+                        onClick={() => handleOpenEditSponsor(sponsor)}
+                        className="p-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors cursor-pointer"
+                        title="Edit sponsor"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    {canDeleteSponsors && (
+                      <button
+                        onClick={() => handleDeleteSponsor(sponsor._id, sponsor.name)}
+                        className="p-1.5 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
+                        title="Remove sponsor"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -954,13 +1028,29 @@ export default function SponsorsPage() {
                         )}
                       </td>
                       <td className="py-3.5 px-4 text-right">
-                        <button
-                          onClick={() => handleDeleteSponsor(sponsor._id, sponsor.name)}
-                          className="p-1.5 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
-                          title="Remove sponsor"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          {canWriteSponsors && (
+                            <button
+                              onClick={() => handleOpenEditSponsor(sponsor)}
+                              className="p-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors cursor-pointer"
+                              title="Edit sponsor"
+                            >
+                              <Edit3 className="w-4 h-4" />
+                            </button>
+                          )}
+                          {canDeleteSponsors && (
+                            <button
+                              onClick={() => handleDeleteSponsor(sponsor._id, sponsor.name)}
+                              className="p-1.5 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
+                              title="Remove sponsor"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                          {!canWriteSponsors && !canDeleteSponsors && (
+                            <span className="text-[11px] text-muted-foreground italic">Read-only</span>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -1024,8 +1114,14 @@ export default function SponsorsPage() {
                   <Plus className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-bold text-foreground">Add New Sponsor Partner</h3>
-                  <p className="text-xs text-muted-foreground">Register a new official corporate sponsor or exhibitor</p>
+                  <h3 className="text-lg font-bold text-foreground">
+                    {editingSponsorId ? 'Edit Sponsor Partner' : 'Add New Sponsor Partner'}
+                  </h3>
+                  <p className="text-xs text-muted-foreground">
+                    {editingSponsorId
+                      ? 'Update corporate sponsor or exhibitor booth details'
+                      : 'Register a new official corporate sponsor or exhibitor'}
+                  </p>
                 </div>
               </div>
               <button
@@ -1227,7 +1323,7 @@ export default function SponsorsPage() {
                       <span>Saving...</span>
                     </>
                   ) : (
-                    <span>Register Sponsor</span>
+                    <span>{editingSponsorId ? 'Save Sponsor Changes' : 'Register Sponsor'}</span>
                   )}
                 </button>
               </div>

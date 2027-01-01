@@ -224,7 +224,9 @@ const CURRENCY_OPTIONS = [
 
 export default function AdminEventsPage() {
   const router = useRouter();
-  const { accessToken, loading: authLoading } = useAuth();
+  const { accessToken, loading: authLoading, hasPermission } = useAuth();
+  const canWriteEvents = hasPermission('events.write');
+  const canDeleteEvents = hasPermission('events.delete');
 
   // Data states
   const [events, setEvents] = useState([]);
@@ -1224,30 +1226,43 @@ export default function AdminEventsPage() {
                           <p className="text-[10px] text-muted-foreground truncate" title={event.orgEmail || event.organizer?.email}>
                             {event.orgEmail || event.organizer?.email || 'organizer@visitexpo.in'}
                           </p>
-                          <button
-                            type="button"
-                            onClick={() => handleToggleOrgVisibility(event)}
-                            disabled={togglingOrgId === event._id}
-                            title={
-                              event.showOrganizerDetails
-                                ? 'Organiser details are Public. Click to hide from public users.'
-                                : 'Organiser details are Hidden (Admin Only). Click to make public.'
-                            }
-                            className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold border transition-colors disabled:opacity-60 ${
-                              event.showOrganizerDetails
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-                                : 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'
-                            }`}
-                          >
-                            {togglingOrgId === event._id ? (
-                              <Loader2 className="h-2.5 w-2.5 animate-spin" />
-                            ) : event.showOrganizerDetails ? (
-                              <Eye className="h-2.5 w-2.5" />
-                            ) : (
-                              <Lock className="h-2.5 w-2.5" />
-                            )}
-                            <span>{event.showOrganizerDetails ? 'Public' : 'Hidden • Make Public'}</span>
-                          </button>
+                          {canWriteEvents ? (
+                            <button
+                              type="button"
+                              onClick={() => handleToggleOrgVisibility(event)}
+                              disabled={togglingOrgId === event._id}
+                              title={
+                                event.showOrganizerDetails
+                                  ? 'Organiser details are Public. Click to hide from public users.'
+                                  : 'Organiser details are Hidden (Admin Only). Click to make public.'
+                              }
+                              className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold border transition-colors disabled:opacity-60 ${
+                                event.showOrganizerDetails
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                                  : 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'
+                              }`}
+                            >
+                              {togglingOrgId === event._id ? (
+                                <Loader2 className="h-2.5 w-2.5 animate-spin" />
+                              ) : event.showOrganizerDetails ? (
+                                <Eye className="h-2.5 w-2.5" />
+                              ) : (
+                                <Lock className="h-2.5 w-2.5" />
+                              )}
+                              <span>{event.showOrganizerDetails ? 'Public' : 'Hidden • Make Public'}</span>
+                            </button>
+                          ) : (
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold border ${
+                                event.showOrganizerDetails
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : 'bg-amber-50 text-amber-700 border-amber-200'
+                              }`}
+                            >
+                              {event.showOrganizerDetails ? <Eye className="h-2.5 w-2.5" /> : <Lock className="h-2.5 w-2.5" />}
+                              <span>{event.showOrganizerDetails ? 'Public' : 'Hidden'}</span>
+                            </span>
+                          )}
                         </div>
                       </td>
 
@@ -1321,13 +1336,15 @@ export default function AdminEventsPage() {
                             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20">
                               Unsynced
                             </span>
-                            <button
-                              onClick={() => handleForceSyncWp(event._id, event.title)}
-                              disabled={isSyncing}
-                              className="text-[9px] text-blue-600 hover:text-blue-800 dark:text-blue-400 font-bold hover:underline cursor-pointer"
-                            >
-                              {isSyncing ? 'Syncing...' : 'Sync'}
-                            </button>
+                            {canWriteEvents && (
+                              <button
+                                onClick={() => handleForceSyncWp(event._id, event.title)}
+                                disabled={isSyncing}
+                                className="text-[9px] text-blue-600 hover:text-blue-800 dark:text-blue-400 font-bold hover:underline cursor-pointer"
+                              >
+                                {isSyncing ? 'Syncing...' : 'Sync'}
+                              </button>
+                            )}
                           </div>
                         )}
                       </td>
@@ -1345,38 +1362,44 @@ export default function AdminEventsPage() {
                             <span>Review</span>
                           </Link>
 
-                          {/* Edit Event Button — Opens Frontend-Parity Visual Editor */}
-                          <Link
-                            href={`/events/${event._id}?edit=1`}
-                            className="inline-flex items-center gap-1 rounded-md bg-primary hover:bg-primary/90 px-2 py-1 text-[11px] font-bold text-primary-foreground shadow-2xs transition-all"
-                            title="Edit Event in Frontend Visual Editor"
-                          >
-                            <Edit className="h-3 w-3" />
-                            <span>Edit</span>
-                          </Link>
+                          {canWriteEvents && (
+                            <>
+                              {/* Edit Event Button — Opens Frontend-Parity Visual Editor */}
+                              <Link
+                                href={`/events/${event._id}?edit=1`}
+                                className="inline-flex items-center gap-1 rounded-md bg-primary hover:bg-primary/90 px-2 py-1 text-[11px] font-bold text-primary-foreground shadow-2xs transition-all"
+                                title="Edit Event in Frontend Visual Editor"
+                              >
+                                <Edit className="h-3 w-3" />
+                                <span>Edit</span>
+                              </Link>
 
-                          {/* Force Sync button */}
-                          <button
-                            onClick={() => handleForceSyncWp(event._id, event.title)}
-                            disabled={isSyncing}
-                            className="inline-flex items-center justify-center h-6 w-6 rounded-md border border-border bg-card hover:bg-muted text-muted-foreground hover:text-foreground transition-all cursor-pointer"
-                            title="Push updates to WordPress"
-                          >
-                            {isSyncing ? (
-                              <Loader2 className="h-3 w-3 animate-spin text-primary" />
-                            ) : (
-                              <UploadCloud className="h-3 w-3 text-blue-500" />
-                            )}
-                          </button>
+                              {/* Force Sync button */}
+                              <button
+                                onClick={() => handleForceSyncWp(event._id, event.title)}
+                                disabled={isSyncing}
+                                className="inline-flex items-center justify-center h-6 w-6 rounded-md border border-border bg-card hover:bg-muted text-muted-foreground hover:text-foreground transition-all cursor-pointer"
+                                title="Push updates to WordPress"
+                              >
+                                {isSyncing ? (
+                                  <Loader2 className="h-3 w-3 animate-spin text-primary" />
+                                ) : (
+                                  <UploadCloud className="h-3 w-3 text-blue-500" />
+                                )}
+                              </button>
+                            </>
+                          )}
 
                           {/* Delete Button */}
-                          <button
-                            onClick={() => setDeleteModal({ isOpen: true, event: event, isDeleting: false })}
-                            className="inline-flex items-center justify-center h-6 w-6 rounded-md border border-border bg-card hover:bg-rose-500/10 hover:border-rose-500/30 text-rose-500 transition-all cursor-pointer"
-                            title="Delete Event"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </button>
+                          {canDeleteEvents && (
+                            <button
+                              onClick={() => setDeleteModal({ isOpen: true, event: event, isDeleting: false })}
+                              className="inline-flex items-center justify-center h-6 w-6 rounded-md border border-border bg-card hover:bg-rose-500/10 hover:border-rose-500/30 text-rose-500 transition-all cursor-pointer"
+                              title="Delete Event"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>

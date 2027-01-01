@@ -97,12 +97,15 @@ export default function AdminLayout({ children }) {
 
   useEffect(() => {
     if (!accessToken) return;
+    const canReadContacts = isSuperAdmin || hasPermission('contacts.read');
     const fetchCounters = async () => {
       try {
         const [contactRes, summaryRes] = await Promise.all([
-          axios.get(`${API_URL}/contact?status=new&limit=1`, {
-            headers: { Authorization: `Bearer ${accessToken}` }
-          }).catch(() => null),
+          canReadContacts
+            ? axios.get(`${API_URL}/contact?status=new&limit=1`, {
+                headers: { Authorization: `Bearer ${accessToken}` }
+              }).catch(() => null)
+            : Promise.resolve(null),
           axios.get(`${API_URL}/admin/pending-summary`, {
             headers: { Authorization: `Bearer ${accessToken}` }
           }).catch(() => null)
@@ -143,18 +146,6 @@ export default function AdminLayout({ children }) {
       window.removeEventListener('visitexpo-moderation-updated', handleModerationUpdated);
     };
   }, [accessToken, pathname]);
-
-  if (loading) {
-    return (
-      <div className="flex h-screen w-screen items-center justify-center bg-background">
-        <Loader2 className="h-10 w-10 animate-spin text-primary" />
-      </div>
-    );
-  }
-
-  if (!user) {
-    return null;
-  }
 
   const approvalPendingCount =
     (pendingCounts.pendingExhibitors || 0) +
@@ -200,7 +191,7 @@ export default function AdminLayout({ children }) {
       icon: MapPin,
       badge: 'Profiles',
       badgeColor: 'bg-emerald-500 text-white',
-      permission: 'events.view'
+      permission: 'venues.read'
     },
     {
       name: 'Venue Reports',
@@ -208,7 +199,7 @@ export default function AdminLayout({ children }) {
       icon: Flag,
       badge: pendingCounts.pendingVenueReports > 0 ? `${pendingCounts.pendingVenueReports} Open` : null,
       badgeColor: pendingCounts.pendingVenueReports > 0 ? 'bg-red-500 text-white animate-pulse' : undefined,
-      permission: 'venues.manage'
+      permission: 'venues.read'
     },
     {
       name: 'Event Reports',
@@ -216,7 +207,7 @@ export default function AdminLayout({ children }) {
       icon: Flag,
       badge: pendingCounts.pendingEventReports > 0 ? `${pendingCounts.pendingEventReports} Open` : null,
       badgeColor: pendingCounts.pendingEventReports > 0 ? 'bg-red-500 text-white animate-pulse' : undefined,
-      permission: 'events.view'
+      permission: 'event_reports.read'
     },
     {
       name: 'Organisers',
@@ -263,7 +254,7 @@ export default function AdminLayout({ children }) {
     },
     { name: 'Event Categories', href: '/categories', icon: Layers, permission: 'categories.view' },
     { name: 'Attendees & Followers', href: '/attendees', icon: Users, permission: 'attendees.view' },
-    { name: 'Our Sponsors', href: '/sponsors', icon: Award, permission: 'sponsors.manage' },
+    { name: 'Our Sponsors', href: '/sponsors', icon: Award, permission: 'sponsors.read' },
     { name: 'User Management', href: '/users', icon: Users, permission: 'users.view' },
     { name: 'Activity Monitor', href: '/activity-monitor', icon: Activity, badge: 'Live', badgeColor: 'bg-emerald-500 text-white', permission: 'activity.view' },
     {
@@ -272,7 +263,7 @@ export default function AdminLayout({ children }) {
       icon: UserPlus,
       badge: 'Dummy Tools',
       badgeColor: 'bg-emerald-500 text-white',
-      permission: 'rapid_creation.access'
+      permission: 'rapid_creation.read'
     },
     {
       name: 'Subadmins & Roles',
@@ -280,7 +271,7 @@ export default function AdminLayout({ children }) {
       icon: ShieldCheck,
       badge: 'RBAC',
       badgeColor: 'bg-indigo-500 text-white',
-      permission: 'subadmins.manage'
+      permission: 'subadmins.read'
     },
     { name: 'Organizations', href: '/organizations', icon: Building2, permission: 'organizations.view' },
     {
@@ -289,7 +280,7 @@ export default function AdminLayout({ children }) {
       icon: Layers,
       badge: 'Pricing',
       badgeColor: 'bg-primary text-black font-bold',
-      permission: 'subscriptions.view'
+      permission: 'plans.read'
     },
     { name: 'Subscriptions', href: '/subscriptions', icon: CreditCard, permission: 'subscriptions.view' },
     {
@@ -309,58 +300,98 @@ export default function AdminLayout({ children }) {
       permission: 'events.view'
     },
     { name: 'Invoices & Sales', href: '/invoices', icon: FileText, permission: 'invoices.view' },
-    { name: 'Support Tickets', href: '/tickets', icon: LifeBuoy, permission: 'tickets.manage' },
+    { name: 'Support Tickets', href: '/tickets', icon: LifeBuoy, permission: 'tickets.read' },
     {
       name: 'Contact Inquiries',
       href: '/contacts',
       icon: Mail,
       badge: unreadInquiries > 0 ? `${unreadInquiries} New` : null,
-      permission: 'contacts.manage'
+      permission: 'contacts.read'
     },
     {
       name: 'Booth Requests',
       href: '/booth-requests',
       icon: Building2,
       badge: pendingCounts.pendingBoothRequests > 0 ? `${pendingCounts.pendingBoothRequests} New` : null,
-      permission: 'contacts.manage'
+      permission: 'contacts.read'
     },
     {
       name: 'Speaker & VIP Requests',
       href: '/event-requests',
       icon: Mic,
       badge: pendingCounts.pendingEventRequests > 0 ? `${pendingCounts.pendingEventRequests} New` : null,
-      permission: 'contacts.manage'
+      permission: 'contacts.read'
     },
-    { name: 'Reviews Moderation', href: '/reviews', icon: MessageSquare, badge: 'Live', permission: 'reviews.manage' },
-    { name: 'FAQ Management', href: '/faqs', icon: HelpCircle, badge: 'CMS', permission: 'faqs.manage' },
-    { name: 'CMS & Settings', href: '/settings', icon: Settings, permission: 'settings.manage' },
+    { name: 'Reviews Moderation', href: '/reviews', icon: MessageSquare, badge: 'Live', permission: 'reviews.read' },
+    { name: 'FAQ Management', href: '/faqs', icon: HelpCircle, badge: 'CMS', permission: 'faqs.read' },
+    { name: 'CMS & Settings', href: '/settings', icon: Settings, permission: 'settings.read' },
   ];
 
   const checkNavPermission = (item) => {
     if (isSuperAdmin) return true;
     if (!item || !item.permission) return true;
-    if (item.href === '/plans') {
-      return (
-        hasPermission('plans.manage') ||
-        hasPermission('subscriptions.view') ||
-        hasPermission('subscriptions.manage') ||
-        user?.role === 'sub_admin' ||
-        user?.role === 'subadmin' ||
-        user?.role === 'admin'
-      );
-    }
-    if (item.href === '/chat-organizers' || item.href === '/organizer-support') {
-      return (
-        hasPermission('chat_organizers.view') ||
-        hasPermission('chat_organizers.manage') ||
-        hasPermission('chat-organizers') ||
-        hasPermission('organizers.view')
-      );
-    }
     return hasPermission(item.permission);
   };
 
   const visibleNavigation = navigation.filter(checkNavPermission);
+
+  const resolveRoutePermission = (path) => {
+    if (isSuperAdmin) return { authorized: true, item: null, requiredLabel: '' };
+    if (path.startsWith('/moderation/') || path === '/moderation') {
+      const modItem = navigation.find((n) => n.href === '/moderation');
+      return {
+        authorized: hasPermission('moderation.read'),
+        item: modItem,
+        requiredLabel: 'moderation.read'
+      };
+    }
+    if (path.startsWith('/events/')) {
+      const evItem = navigation.find((n) => n.href === '/events');
+      return {
+        authorized: hasPermission('events.read') || hasPermission('moderation.read'),
+        item: evItem,
+        requiredLabel: 'events.read'
+      };
+    }
+    if (path === '/explore-venues' || path.startsWith('/venues/')) {
+      const vItem = navigation.find((n) => n.href === '/venues');
+      return {
+        authorized: hasPermission('venues.read'),
+        item: vItem,
+        requiredLabel: 'venues.read'
+      };
+    }
+    const matchedItem = navigation
+      .filter((item) => path === item.href || (item.href !== '/' && path.startsWith(`${item.href}/`)))
+      .sort((a, b) => b.href.length - a.href.length)[0];
+    return {
+      authorized: Boolean(matchedItem && checkNavPermission(matchedItem)),
+      item: matchedItem,
+      requiredLabel: matchedItem?.permission || ''
+    };
+  };
+
+  const routeAccess = resolveRoutePermission(pathname);
+  const firstVisibleHref = visibleNavigation[0]?.href || '';
+
+  // If subadmin lands on Overview (/) after login without dashboard.read, redirect to their first permitted module
+  useEffect(() => {
+    if (!loading && user && !isSuperAdmin && pathname === '/' && !routeAccess.authorized && firstVisibleHref) {
+      router.replace(firstVisibleHref);
+    }
+  }, [loading, user, isSuperAdmin, pathname, routeAccess.authorized, firstVisibleHref, router]);
+
+  if (loading) {
+    return (
+      <div className="flex h-screen w-screen items-center justify-center bg-background">
+        <Loader2 className="h-10 w-10 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (!user) {
+    return null;
+  }
   const normalizedSidebarSearch = sidebarSearch.trim().toLowerCase();
   const filteredNavigation = normalizedSidebarSearch
     ? visibleNavigation.filter((item) => {
@@ -567,12 +598,14 @@ export default function AdminLayout({ children }) {
           </div>
           <div className="flex items-center gap-3">
             <AdminNotificationBell />
-            <Link
-              href="/moderation"
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-1.5 text-xs font-bold text-primary-foreground shadow-sm hover:bg-primary/90 transition-all"
-            >
-              <CheckCircle2 className="h-3.5 w-3.5" /> Moderation Queue
-            </Link>
+            {checkNavPermission(navigation.find((item) => item.href === '/moderation')) && (
+              <Link
+                href="/moderation"
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-1.5 text-xs font-bold text-primary-foreground shadow-sm hover:bg-primary/90 transition-all"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" /> Moderation Queue
+              </Link>
+            )}
             {/* <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary ring-1 ring-inset ring-primary/20">
               <TrendingUp className="h-3 w-3" /> Live Moderation Active
             </span> */}
@@ -581,8 +614,8 @@ export default function AdminLayout({ children }) {
 
         <main className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-6 bg-muted/10">
           {(() => {
-            const currentItem = navigation.find((n) => n.href === pathname);
-            const isAuthorized = checkNavPermission(currentItem);
+            const currentItem = routeAccess.item;
+            const isAuthorized = routeAccess.authorized;
 
             if (!isAuthorized) {
               return (
@@ -596,17 +629,19 @@ export default function AdminLayout({ children }) {
                       Your subadmin account does not have permission to access <strong>{currentItem?.name || pathname}</strong>.
                     </p>
                     <p className="text-[11px] text-muted-foreground font-mono bg-muted/40 px-2.5 py-1 rounded-md inline-block">
-                      Required Permission: {currentItem?.permission}
+                      Required Permission: {routeAccess.requiredLabel || currentItem?.permission}
                     </p>
                   </div>
-                  <div className="pt-2">
-                    <Link
-                      href={visibleNavigation[0]?.href || '/'}
-                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-bold shadow hover:bg-primary/90 transition-all"
-                    >
-                      Go to Accessible Module
-                    </Link>
-                  </div>
+                  {visibleNavigation.length > 0 && (
+                    <div className="pt-2">
+                      <Link
+                        href={visibleNavigation[0]?.href || '/'}
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-bold shadow hover:bg-primary/90 transition-all"
+                      >
+                        Go to Accessible Module
+                      </Link>
+                    </div>
+                  )}
                 </div>
               );
             }

@@ -108,7 +108,9 @@ const FREE_EMAIL_DOMAINS = new Set([
 ]);
 
 export default function AdminClaimDetailView({ claimEventId }) {
-  const { accessToken, loading: authLoading } = useAuth();
+  const { accessToken, loading: authLoading, hasPermission } = useAuth();
+  const canWriteModeration = hasPermission('moderation.write');
+  const canReadEvents = hasPermission('events.read');
 
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -382,18 +384,41 @@ export default function AdminClaimDetailView({ claimEventId }) {
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleOpenEmailModal}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-primary/25 bg-primary/10 hover:bg-primary/20 px-3.5 py-2 text-xs font-bold text-primary transition-all cursor-pointer"
-          >
-            <Mail className="h-3.5 w-3.5" />
-            <span>Send Email</span>
-          </button>
+        {canWriteModeration && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleOpenEmailModal}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-primary/25 bg-primary/10 hover:bg-primary/20 px-3.5 py-2 text-xs font-bold text-primary transition-all cursor-pointer"
+            >
+              <Mail className="h-3.5 w-3.5" />
+              <span>Send Email</span>
+            </button>
 
-          {claimState === 'pending' && (
-            <>
+            {claimState === 'pending' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => handleClaimAction('reject')}
+                  disabled={actionLoading}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 px-4 py-2 text-xs font-bold text-rose-600 dark:text-rose-400 transition-all cursor-pointer disabled:opacity-50"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  <span>Reject Claim</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleClaimAction('approve')}
+                  disabled={actionLoading}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-5 py-2 text-xs font-bold text-white shadow-sm transition-all cursor-pointer disabled:opacity-50"
+                >
+                  {actionLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                  <span>Approve Claim</span>
+                </button>
+              </>
+            )}
+
+            {claimState === 'approved' && (
               <button
                 type="button"
                 onClick={() => handleClaimAction('reject')}
@@ -401,32 +426,11 @@ export default function AdminClaimDetailView({ claimEventId }) {
                 className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 px-4 py-2 text-xs font-bold text-rose-600 dark:text-rose-400 transition-all cursor-pointer disabled:opacity-50"
               >
                 <X className="h-3.5 w-3.5" />
-                <span>Reject Claim</span>
+                <span>Revoke / Reject Claim</span>
               </button>
-              <button
-                type="button"
-                onClick={() => handleClaimAction('approve')}
-                disabled={actionLoading}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-5 py-2 text-xs font-bold text-white shadow-sm transition-all cursor-pointer disabled:opacity-50"
-              >
-                {actionLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
-                <span>Approve Claim</span>
-              </button>
-            </>
-          )}
-
-          {claimState === 'approved' && (
-            <button
-              type="button"
-              onClick={() => handleClaimAction('reject')}
-              disabled={actionLoading}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 px-4 py-2 text-xs font-bold text-rose-600 dark:text-rose-400 transition-all cursor-pointer disabled:opacity-50"
-            >
-              <X className="h-3.5 w-3.5" />
-              <span>Revoke / Reject Claim</span>
-            </button>
-          )}
-        </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* ================================================================= */}
@@ -479,11 +483,11 @@ export default function AdminClaimDetailView({ claimEventId }) {
           </div>
 
           <Link
-            href={`/events/${data._id}`}
+            href={canReadEvents ? `/events/${data._id}` : `/moderation/events/${data._id}`}
             className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-secondary/70 hover:bg-secondary px-3.5 py-2 text-xs font-bold text-foreground transition-colors shrink-0 self-start"
           >
             <Edit3 className="h-3.5 w-3.5 text-primary" />
-            <span>Inspect / Edit Full Event</span>
+            <span>{canWriteModeration ? 'Inspect / Edit Full Event' : 'Inspect Full Event'}</span>
           </Link>
         </div>
 

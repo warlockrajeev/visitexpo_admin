@@ -38,7 +38,9 @@ const API_URL =
     : 'http://localhost:5000/api');
 
 export default function AdminBannerSpotlightPage() {
-  const { accessToken } = useAuth();
+  const { accessToken, hasPermission } = useAuth();
+  const canWriteBanners = hasPermission('events.write');
+  const canDeleteBanners = hasPermission('events.delete');
 
   // State
   const [banners, setBanners] = useState([]);
@@ -325,13 +327,15 @@ export default function AdminBannerSpotlightPage() {
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
 
-          <button
-            onClick={() => setDirectModalOpen(true)}
-            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-zinc-950 font-black px-4 py-2.5 text-xs shadow-md transition-all cursor-pointer"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Direct Spotlight</span>
-          </button>
+          {canWriteBanners && (
+            <button
+              onClick={() => setDirectModalOpen(true)}
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-zinc-950 font-black px-4 py-2.5 text-xs shadow-md transition-all cursor-pointer"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Direct Spotlight</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -575,7 +579,7 @@ export default function AdminBannerSpotlightPage() {
                     </button>
 
                     {/* Pending Actions: Approve & Reject */}
-                    {b.status === 'pending' && (
+                    {canWriteBanners && b.status === 'pending' && (
                       <>
                         <button
                           onClick={() => {
@@ -609,7 +613,7 @@ export default function AdminBannerSpotlightPage() {
                     )}
 
                     {/* Approved Actions: Toggle Pause & Edit */}
-                    {b.status === 'approved' && (
+                    {canWriteBanners && b.status === 'approved' && (
                       <>
                         <button
                           onClick={() => handleToggleActive(b)}
@@ -644,13 +648,15 @@ export default function AdminBannerSpotlightPage() {
                     )}
 
                     {/* Delete */}
-                    <button
-                      onClick={() => handleDelete(b._id, b.headline)}
-                      className="p-2 rounded-xl text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-all cursor-pointer"
-                      title="Delete record"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    {canDeleteBanners && (
+                      <button
+                        onClick={() => handleDelete(b._id, b.headline)}
+                        className="p-2 rounded-xl text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-all cursor-pointer"
+                        title="Delete record"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
                   </div>
                 </div>
               );

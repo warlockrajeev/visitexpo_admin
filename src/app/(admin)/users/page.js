@@ -228,7 +228,9 @@ function formatRegistrationTime(dateString) {
 }
 
 export default function UsersManagementPage() {
-  const { accessToken, user: currentUser } = useAuth();
+  const { accessToken, user: currentUser, hasPermission } = useAuth();
+  const canWriteUsers = hasPermission('users.write');
+  const canDeleteUsers = hasPermission('users.delete');
   const currentUserId = currentUser?._id || currentUser?.id;
 
   const [users, setUsers] = useState([]);
@@ -1147,7 +1149,7 @@ export default function UsersManagementPage() {
           )}
 
           {/* Quick Select Page / Bulk Delete Button */}
-          {deletableUsersOnPage.length > 0 && (
+          {canDeleteUsers && deletableUsersOnPage.length > 0 && (
             <button
               type="button"
               onClick={toggleSelectAllOnPage}
@@ -1157,7 +1159,7 @@ export default function UsersManagementPage() {
             </button>
           )}
 
-          {selectedUserIds.length > 0 && (
+          {canDeleteUsers && selectedUserIds.length > 0 && (
             <button
               type="button"
               onClick={openBulkDeleteModal}
@@ -1171,7 +1173,7 @@ export default function UsersManagementPage() {
       </div>
 
       {/* Bulk Selection Action Bar */}
-      {selectedUserIds.length > 0 && (
+      {canDeleteUsers && selectedUserIds.length > 0 && (
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 px-3.5 py-2.5 rounded-xl border border-rose-500/30 bg-rose-500/5 shadow-xs animate-in fade-in duration-150">
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold">
@@ -1253,19 +1255,21 @@ export default function UsersManagementPage() {
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">
-                        <input
-                          type="checkbox"
-                          checked={isChecked}
-                          disabled={selfUser || rootAdminUser}
-                          onClick={(e) => e.stopPropagation()}
-                          onChange={(e) => toggleSelectUser(u, e)}
-                          className="h-4 w-4 rounded border-border accent-rose-600 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed shrink-0"
-                          title={
-                            selfUser || rootAdminUser
-                              ? 'Protected super admin account'
-                              : 'Select user for bulk delete'
-                          }
-                        />
+                        {canDeleteUsers && (
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            disabled={selfUser || rootAdminUser}
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={(e) => toggleSelectUser(u, e)}
+                            className="h-4 w-4 rounded border-border accent-rose-600 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed shrink-0"
+                            title={
+                              selfUser || rootAdminUser
+                                ? 'Protected super admin account'
+                                : 'Select user for bulk delete'
+                            }
+                          />
+                        )}
                         <div
                           className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs uppercase shrink-0 ${
                             hideUserDetails
@@ -1374,36 +1378,42 @@ export default function UsersManagementPage() {
                         >
                           <Eye className="h-3.5 w-3.5" />
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => openSuspendModal(u)}
-                          disabled={selfUser || rootAdminUser}
-                          className={`p-1 rounded ${
-                            isSuspended ? 'text-emerald-600' : 'text-amber-600'
-                          } ${selfUser || rootAdminUser ? 'opacity-30 cursor-not-allowed' : ''}`}
-                          title={isSuspended ? 'Reactivate' : 'Suspend'}
-                        >
-                          {isSuspended ? <UserCheck className="h-3.5 w-3.5" /> : <UserX className="h-3.5 w-3.5" />}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(u)}
-                          className="p-1 hover:bg-secondary rounded text-muted-foreground hover:text-foreground"
-                          title="Edit"
-                        >
-                          <Edit2 className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openDeleteModal(u)}
-                          disabled={selfUser || rootAdminUser}
-                          className={`p-1 rounded text-rose-500 ${
-                            selfUser || rootAdminUser ? 'opacity-30 cursor-not-allowed' : ''
-                          }`}
-                          title="Delete"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                        {canWriteUsers && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => openSuspendModal(u)}
+                              disabled={selfUser || rootAdminUser}
+                              className={`p-1 rounded ${
+                                isSuspended ? 'text-emerald-600' : 'text-amber-600'
+                              } ${selfUser || rootAdminUser ? 'opacity-30 cursor-not-allowed' : ''}`}
+                              title={isSuspended ? 'Reactivate' : 'Suspend'}
+                            >
+                              {isSuspended ? <UserCheck className="h-3.5 w-3.5" /> : <UserX className="h-3.5 w-3.5" />}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(u)}
+                              className="p-1 hover:bg-secondary rounded text-muted-foreground hover:text-foreground"
+                              title="Edit"
+                            >
+                              <Edit2 className="h-3.5 w-3.5" />
+                            </button>
+                          </>
+                        )}
+                        {canDeleteUsers && (
+                          <button
+                            type="button"
+                            onClick={() => openDeleteModal(u)}
+                            disabled={selfUser || rootAdminUser}
+                            className={`p-1 rounded text-rose-500 ${
+                              selfUser || rootAdminUser ? 'opacity-30 cursor-not-allowed' : ''
+                            }`}
+                            title="Delete"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -1416,19 +1426,21 @@ export default function UsersManagementPage() {
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="border-b border-border bg-muted/20 text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
-                    <th className="w-8 px-2.5 py-2 text-center whitespace-nowrap">
-                      <input
-                        type="checkbox"
-                        checked={allPageSelected}
-                        ref={(el) => {
-                          if (el) el.indeterminate = somePageSelected;
-                        }}
-                        disabled={deletableUsersOnPage.length === 0}
-                        onChange={toggleSelectAllOnPage}
-                        className="h-3.5 w-3.5 rounded border-border accent-rose-600 cursor-pointer disabled:opacity-30"
-                        title="Select or deselect all deletable users on this page"
-                      />
-                    </th>
+                    {canDeleteUsers && (
+                      <th className="w-8 px-2.5 py-2 text-center whitespace-nowrap">
+                        <input
+                          type="checkbox"
+                          checked={allPageSelected}
+                          ref={(el) => {
+                            if (el) el.indeterminate = somePageSelected;
+                          }}
+                          disabled={deletableUsersOnPage.length === 0}
+                          onChange={toggleSelectAllOnPage}
+                          className="h-3.5 w-3.5 rounded border-border accent-rose-600 cursor-pointer disabled:opacity-30"
+                          title="Select or deselect all deletable users on this page"
+                        />
+                      </th>
+                    )}
                     <th className="px-2.5 py-2 whitespace-nowrap">Actions</th>
                     <th className="px-2.5 py-2 whitespace-nowrap">User Profile &amp; Contact</th>
                     <th className="px-2.5 py-2 whitespace-nowrap">Tenant / Org</th>
@@ -1461,25 +1473,27 @@ export default function UsersManagementPage() {
                         }`}
                       >
                         {/* Bulk Select Checkbox */}
-                        <td
-                          className="w-8 px-2.5 py-2 text-center whitespace-nowrap"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={isChecked}
-                            disabled={selfUser || rootAdminUser}
-                            onChange={(e) => toggleSelectUser(u, e)}
-                            className="h-3.5 w-3.5 rounded border-border accent-rose-600 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
-                            title={
-                              selfUser
-                                ? 'Cannot delete your own account'
-                                : rootAdminUser
-                                ? 'Root admin account cannot be deleted'
-                                : 'Select user for bulk delete'
-                            }
-                          />
-                        </td>
+                        {canDeleteUsers && (
+                          <td
+                            className="w-8 px-2.5 py-2 text-center whitespace-nowrap"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              disabled={selfUser || rootAdminUser}
+                              onChange={(e) => toggleSelectUser(u, e)}
+                              className="h-3.5 w-3.5 rounded border-border accent-rose-600 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                              title={
+                                selfUser
+                                  ? 'Cannot delete your own account'
+                                  : rootAdminUser
+                                  ? 'Root admin account cannot be deleted'
+                                  : 'Select user for bulk delete'
+                              }
+                            />
+                          </td>
+                        )}
 
                         {/* Actions */}
                         <td className="px-2.5 py-2 whitespace-nowrap">
@@ -1498,7 +1512,7 @@ export default function UsersManagementPage() {
                             </button>
 
                             {/* Suspend / Reactivate Action */}
-                            {isSuspended ? (
+                            {canWriteUsers && (isSuspended ? (
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -1540,42 +1554,46 @@ export default function UsersManagementPage() {
                               >
                                 <UserX className="h-3.5 w-3.5" />
                               </button>
-                            )}
+                            ))}
 
                             {/* Edit Details Action */}
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                openEditModal(u);
-                              }}
-                              className="p-1 hover:bg-secondary rounded-md text-muted-foreground hover:text-foreground border border-transparent hover:border-border transition-colors cursor-pointer"
-                              title="Edit user profile & privileges"
-                            >
-                              <Edit2 className="h-3.5 w-3.5" />
-                            </button>
+                            {canWriteUsers && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openEditModal(u);
+                                }}
+                                className="p-1 hover:bg-secondary rounded-md text-muted-foreground hover:text-foreground border border-transparent hover:border-border transition-colors cursor-pointer"
+                                title="Edit user profile & privileges"
+                              >
+                                <Edit2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
 
                             {/* Delete User Action */}
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                openDeleteModal(u);
-                              }}
-                              disabled={selfUser || rootAdminUser}
-                              className={`p-1 rounded-md text-rose-500 hover:bg-rose-500/10 border border-transparent hover:border-rose-500/20 transition-colors cursor-pointer ${
-                                selfUser || rootAdminUser ? 'opacity-30 cursor-not-allowed' : ''
-                              }`}
-                              title={
-                                selfUser
-                                  ? 'Cannot delete your own account'
-                                  : rootAdminUser
-                                  ? 'Root admin account cannot be deleted'
-                                  : 'Permanently delete user'
-                              }
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
+                            {canDeleteUsers && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openDeleteModal(u);
+                                }}
+                                disabled={selfUser || rootAdminUser}
+                                className={`p-1 rounded-md text-rose-500 hover:bg-rose-500/10 border border-transparent hover:border-rose-500/20 transition-colors cursor-pointer ${
+                                  selfUser || rootAdminUser ? 'opacity-30 cursor-not-allowed' : ''
+                                }`}
+                                title={
+                                  selfUser
+                                    ? 'Cannot delete your own account'
+                                    : rootAdminUser
+                                    ? 'Root admin account cannot be deleted'
+                                    : 'Permanently delete user'
+                                }
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
                           </div>
                         </td>
 
@@ -1836,35 +1854,39 @@ export default function UsersManagementPage() {
                 </button>
 
                 {/* Quick Edit */}
-                <button
-                  type="button"
-                  onClick={() => openEditModal(activeUser)}
-                  className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold bg-background hover:bg-secondary border border-border text-foreground transition-colors cursor-pointer"
-                >
-                  <Edit2 className="h-3.5 w-3.5" /> Edit
-                </button>
+                {canWriteUsers && (
+                  <button
+                    type="button"
+                    onClick={() => openEditModal(activeUser)}
+                    className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold bg-background hover:bg-secondary border border-border text-foreground transition-colors cursor-pointer"
+                  >
+                    <Edit2 className="h-3.5 w-3.5" /> Edit
+                  </button>
+                )}
 
                 {/* Quick Suspend / Unsuspend */}
-                <button
-                  type="button"
-                  onClick={() => openSuspendModal(activeUser)}
-                  disabled={isSelf(activeUser) || isRootAdmin(activeUser)}
-                  className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
-                    activeUser.isSuspended || activeUser.status === 'suspended'
-                      ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 hover:bg-emerald-500/20'
-                      : 'bg-amber-500/10 border-amber-500/30 text-amber-600 hover:bg-amber-500/20'
-                  } ${isSelf(activeUser) || isRootAdmin(activeUser) ? 'opacity-40 cursor-not-allowed' : ''}`}
-                >
-                  {activeUser.isSuspended || activeUser.status === 'suspended' ? (
-                    <>
-                      <UserCheck className="h-3.5 w-3.5" /> Reactivate
-                    </>
-                  ) : (
-                    <>
-                      <UserX className="h-3.5 w-3.5" /> Suspend
-                    </>
-                  )}
-                </button>
+                {canWriteUsers && (
+                  <button
+                    type="button"
+                    onClick={() => openSuspendModal(activeUser)}
+                    disabled={isSelf(activeUser) || isRootAdmin(activeUser)}
+                    className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                      activeUser.isSuspended || activeUser.status === 'suspended'
+                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 hover:bg-emerald-500/20'
+                        : 'bg-amber-500/10 border-amber-500/30 text-amber-600 hover:bg-amber-500/20'
+                    } ${isSelf(activeUser) || isRootAdmin(activeUser) ? 'opacity-40 cursor-not-allowed' : ''}`}
+                  >
+                    {activeUser.isSuspended || activeUser.status === 'suspended' ? (
+                      <>
+                        <UserCheck className="h-3.5 w-3.5" /> Reactivate
+                      </>
+                    ) : (
+                      <>
+                        <UserX className="h-3.5 w-3.5" /> Suspend
+                      </>
+                    )}
+                  </button>
+                )}
 
                 {/* Close Drawer */}
                 <button
@@ -2620,13 +2642,15 @@ export default function UsersManagementPage() {
                 Account ID: <span className="font-mono">{activeUser._id}</span>
               </div>
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => openEditModal(activeUser)}
-                  className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 transition-colors shadow-2xs cursor-pointer flex items-center gap-1.5"
-                >
-                  <Edit2 className="h-3.5 w-3.5" /> Edit Profile &amp; Role
-                </button>
+                {canWriteUsers && (
+                  <button
+                    type="button"
+                    onClick={() => openEditModal(activeUser)}
+                    className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 transition-colors shadow-2xs cursor-pointer flex items-center gap-1.5"
+                  >
+                    <Edit2 className="h-3.5 w-3.5" /> Edit Profile &amp; Role
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setIsDetailOpen(false)}

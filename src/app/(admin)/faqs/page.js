@@ -38,7 +38,9 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
 const DEFAULT_CATEGORIES = ['General', 'Organisers', 'Exhibitors', 'Visitors'];
 
 export default function AdminFaqsPage() {
-  const { accessToken } = useAuth();
+  const { accessToken, hasPermission } = useAuth();
+  const canWriteFaqs = hasPermission('faqs.write');
+  const canDeleteFaqs = hasPermission('faqs.delete');
 
   // Data State
   const [faqs, setFaqs] = useState([]);
@@ -298,13 +300,15 @@ export default function AdminFaqsPage() {
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
           </button>
-          <button
-            onClick={handleOpenCreate}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-primary text-primary-foreground hover:opacity-90 transition-opacity shadow-xs cursor-pointer"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Add Help Content</span>
-          </button>
+          {canWriteFaqs && (
+            <button
+              onClick={handleOpenCreate}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-primary text-primary-foreground hover:opacity-90 transition-opacity shadow-xs cursor-pointer"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Add Help Content</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -392,13 +396,15 @@ export default function AdminFaqsPage() {
               ? 'No questions match your filter criteria. Try resetting filters.'
               : 'Add FAQs or step-by-step website guides for organisers.'}
           </p>
-          <button
-            onClick={handleOpenCreate}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-primary text-primary-foreground hover:opacity-90 transition-opacity cursor-pointer mt-2"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>Create Help Content</span>
-          </button>
+          {canWriteFaqs && (
+            <button
+              onClick={handleOpenCreate}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-primary text-primary-foreground hover:opacity-90 transition-opacity cursor-pointer mt-2"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Create Help Content</span>
+            </button>
+          )}
         </div>
       ) : (
         <div className="space-y-3">
@@ -479,70 +485,78 @@ export default function AdminFaqsPage() {
                   </div>
 
                   {/* Actions */}
-                  <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-start pt-1">
-                    {/* Toggle Active Switch */}
-                    <button
-                      type="button"
-                      title={faq.isActive ? 'Hide from frontend' : 'Make live on frontend'}
-                      onClick={() => handleToggleStatus(faq._id)}
-                      disabled={!!actionLoading[`toggle_${faq._id}`]}
-                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer flex items-center gap-1.5 ${
-                        faq.isActive
-                          ? 'bg-card border-border text-foreground hover:bg-muted'
-                          : 'bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700'
-                      }`}
-                    >
-                      {actionLoading[`toggle_${faq._id}`] ? (
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                      ) : faq.isActive ? (
-                        <EyeOff className="h-3 w-3 text-muted-foreground" />
-                      ) : (
-                        <Eye className="h-3 w-3" />
+                  {(canWriteFaqs || canDeleteFaqs) && (
+                    <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-start pt-1">
+                      {canWriteFaqs && (
+                        <>
+                          {/* Toggle Active Switch */}
+                          <button
+                            type="button"
+                            title={faq.isActive ? 'Hide from frontend' : 'Make live on frontend'}
+                            onClick={() => handleToggleStatus(faq._id)}
+                            disabled={!!actionLoading[`toggle_${faq._id}`]}
+                            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer flex items-center gap-1.5 ${
+                              faq.isActive
+                                ? 'bg-card border-border text-foreground hover:bg-muted'
+                                : 'bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700'
+                            }`}
+                          >
+                            {actionLoading[`toggle_${faq._id}`] ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : faq.isActive ? (
+                              <EyeOff className="h-3 w-3 text-muted-foreground" />
+                            ) : (
+                              <Eye className="h-3 w-3" />
+                            )}
+                            <span>{faq.isActive ? 'Hide' : 'Publish'}</span>
+                          </button>
+
+                          {/* Edit Button */}
+                          <button
+                            type="button"
+                            title="Edit FAQ"
+                            onClick={() => handleOpenEdit(faq)}
+                            className="p-2 rounded-lg text-foreground hover:bg-muted border border-border transition-colors cursor-pointer"
+                          >
+                            <Edit2 className="h-3.5 w-3.5" />
+                          </button>
+                        </>
                       )}
-                      <span>{faq.isActive ? 'Hide' : 'Publish'}</span>
-                    </button>
 
-                    {/* Edit Button */}
-                    <button
-                      type="button"
-                      title="Edit FAQ"
-                      onClick={() => handleOpenEdit(faq)}
-                      className="p-2 rounded-lg text-foreground hover:bg-muted border border-border transition-colors cursor-pointer"
-                    >
-                      <Edit2 className="h-3.5 w-3.5" />
-                    </button>
-
-                    {/* Delete Button */}
-                    {deleteConfirmId === faq._id ? (
-                      <div className="flex items-center gap-1 bg-red-50 dark:bg-red-950/50 p-1 rounded-lg border border-red-200 dark:border-red-900">
-                        <span className="text-[10px] font-bold text-red-600 dark:text-red-400 pl-1">Confirm?</span>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteFaq(faq._id)}
-                          disabled={!!actionLoading[`delete_${faq._id}`]}
-                          className="px-2 py-1 rounded bg-red-600 text-white text-[10px] font-bold hover:bg-red-700 cursor-pointer"
-                        >
-                          {actionLoading[`delete_${faq._id}`] ? '...' : 'Yes'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDeleteConfirmId(null)}
-                          className="px-1.5 py-1 rounded text-[10px] font-bold text-muted-foreground hover:bg-muted cursor-pointer"
-                        >
-                          No
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        title="Delete FAQ"
-                        onClick={() => setDeleteConfirmId(faq._id)}
-                        className="p-2 rounded-lg text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 border border-transparent hover:border-red-200 transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-                  </div>
+                      {/* Delete Button */}
+                      {canDeleteFaqs && (
+                        deleteConfirmId === faq._id ? (
+                          <div className="flex items-center gap-1 bg-red-50 dark:bg-red-950/50 p-1 rounded-lg border border-red-200 dark:border-red-900">
+                            <span className="text-[10px] font-bold text-red-600 dark:text-red-400 pl-1">Confirm?</span>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteFaq(faq._id)}
+                              disabled={!!actionLoading[`delete_${faq._id}`]}
+                              className="px-2 py-1 rounded bg-red-600 text-white text-[10px] font-bold hover:bg-red-700 cursor-pointer"
+                            >
+                              {actionLoading[`delete_${faq._id}`] ? '...' : 'Yes'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteConfirmId(null)}
+                              className="px-1.5 py-1 rounded text-[10px] font-bold text-muted-foreground hover:bg-muted cursor-pointer"
+                            >
+                              No
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            title="Delete FAQ"
+                            onClick={() => setDeleteConfirmId(faq._id)}
+                            className="p-2 rounded-lg text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 border border-transparent hover:border-red-200 transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             );

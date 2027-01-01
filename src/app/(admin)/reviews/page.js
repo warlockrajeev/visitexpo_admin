@@ -31,7 +31,9 @@ import {
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
 
 export default function AdminReviewsPage() {
-  const { accessToken } = useAuth();
+  const { accessToken, hasPermission } = useAuth();
+  const canWriteReviews = hasPermission('reviews.write');
+  const canDeleteReviews = hasPermission('reviews.delete');
 
   // Data State
   const [reviews, setReviews] = useState([]);
@@ -359,102 +361,110 @@ export default function AdminReviewsPage() {
                 </div>
 
                 {/* Action Buttons */}
-                <div className="mt-4 pt-3 border-t border-border flex flex-wrap items-center gap-2">
-                  {/* Approve */}
-                  {review.status !== 'approved' && review.status !== 'featured' && (
-                    <button
-                      onClick={() => handleStatusChange(review._id, 'approved')}
-                      disabled={!!actionLoading[review._id]}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                      {actionLoading[review._id] === 'approved' ? (
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                      ) : (
-                        <CheckCircle2 className="h-3 w-3" />
-                      )}
-                      Approve
-                    </button>
-                  )}
+                {(canWriteReviews || canDeleteReviews) && (
+                  <div className="mt-4 pt-3 border-t border-border flex flex-wrap items-center gap-2">
+                    {canWriteReviews && (
+                      <>
+                        {/* Approve */}
+                        {review.status !== 'approved' && review.status !== 'featured' && (
+                          <button
+                            onClick={() => handleStatusChange(review._id, 'approved')}
+                            disabled={!!actionLoading[review._id]}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            {actionLoading[review._id] === 'approved' ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <CheckCircle2 className="h-3 w-3" />
+                            )}
+                            Approve
+                          </button>
+                        )}
 
-                  {/* Reject */}
-                  {review.status !== 'rejected' && (
-                    <button
-                      onClick={() => handleStatusChange(review._id, 'rejected')}
-                      disabled={!!actionLoading[review._id]}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-red-600 hover:bg-red-700 text-white transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                      {actionLoading[review._id] === 'rejected' ? (
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                      ) : (
-                        <XCircle className="h-3 w-3" />
-                      )}
-                      Reject
-                    </button>
-                  )}
+                        {/* Reject */}
+                        {review.status !== 'rejected' && (
+                          <button
+                            onClick={() => handleStatusChange(review._id, 'rejected')}
+                            disabled={!!actionLoading[review._id]}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-red-600 hover:bg-red-700 text-white transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            {actionLoading[review._id] === 'rejected' ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <XCircle className="h-3 w-3" />
+                            )}
+                            Reject
+                          </button>
+                        )}
 
-                  {/* Feature on Landing */}
-                  <button
-                    onClick={() => handleFeatureToggle(review._id)}
-                    disabled={!!actionLoading[`feature_${review._id}`]}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50 ${
-                      review.isFeaturedOnLanding
-                        ? 'bg-purple-600 hover:bg-purple-700 text-white'
-                        : 'bg-card border border-purple-300 text-purple-700 hover:bg-purple-50 dark:border-purple-700 dark:text-purple-400 dark:hover:bg-purple-950/30'
-                    }`}
-                  >
-                    {actionLoading[`feature_${review._id}`] ? (
-                      <Loader2 className="h-3 w-3 animate-spin" />
-                    ) : (
-                      <Award className="h-3 w-3" />
+                        {/* Feature on Landing */}
+                        <button
+                          onClick={() => handleFeatureToggle(review._id)}
+                          disabled={!!actionLoading[`feature_${review._id}`]}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50 ${
+                            review.isFeaturedOnLanding
+                              ? 'bg-purple-600 hover:bg-purple-700 text-white'
+                              : 'bg-card border border-purple-300 text-purple-700 hover:bg-purple-50 dark:border-purple-700 dark:text-purple-400 dark:hover:bg-purple-950/30'
+                          }`}
+                        >
+                          {actionLoading[`feature_${review._id}`] ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <Award className="h-3 w-3" />
+                          )}
+                          {review.isFeaturedOnLanding ? 'Remove from Landing' : 'Show on Landing Page'}
+                        </button>
+
+                        {/* Mark as Pending */}
+                        {review.status !== 'pending' && (
+                          <button
+                            onClick={() => handleStatusChange(review._id, 'pending')}
+                            disabled={!!actionLoading[review._id]}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-card border border-border text-muted-foreground hover:bg-muted transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            <Clock className="h-3 w-3" />
+                            Mark Pending
+                          </button>
+                        )}
+                      </>
                     )}
-                    {review.isFeaturedOnLanding ? 'Remove from Landing' : 'Show on Landing Page'}
-                  </button>
 
-                  {/* Mark as Pending */}
-                  {review.status !== 'pending' && (
-                    <button
-                      onClick={() => handleStatusChange(review._id, 'pending')}
-                      disabled={!!actionLoading[review._id]}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-card border border-border text-muted-foreground hover:bg-muted transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                      <Clock className="h-3 w-3" />
-                      Mark Pending
-                    </button>
-                  )}
-
-                  {/* Delete */}
-                  <div className="ml-auto">
-                    {deleteConfirm === review._id ? (
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[10px] font-bold text-red-600 flex items-center gap-1">
-                          <AlertTriangle className="h-3 w-3" />
-                          Delete permanently?
-                        </span>
-                        <button
-                          onClick={() => handleDelete(review._id)}
-                          disabled={!!actionLoading[`delete_${review._id}`]}
-                          className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-red-600 text-white hover:bg-red-700 cursor-pointer disabled:opacity-50"
-                        >
-                          {actionLoading[`delete_${review._id}`] ? 'Deleting...' : 'Yes, Delete'}
-                        </button>
-                        <button
-                          onClick={() => setDeleteConfirm(null)}
-                          className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-card border border-border hover:bg-muted cursor-pointer"
-                        >
-                          Cancel
-                        </button>
+                    {/* Delete */}
+                    {canDeleteReviews && (
+                      <div className="ml-auto">
+                        {deleteConfirm === review._id ? (
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[10px] font-bold text-red-600 flex items-center gap-1">
+                              <AlertTriangle className="h-3 w-3" />
+                              Delete permanently?
+                            </span>
+                            <button
+                              onClick={() => handleDelete(review._id)}
+                              disabled={!!actionLoading[`delete_${review._id}`]}
+                              className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-red-600 text-white hover:bg-red-700 cursor-pointer disabled:opacity-50"
+                            >
+                              {actionLoading[`delete_${review._id}`] ? 'Deleting...' : 'Yes, Delete'}
+                            </button>
+                            <button
+                              onClick={() => setDeleteConfirm(null)}
+                              className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-card border border-border hover:bg-muted cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            onClick={() => setDeleteConfirm(review._id)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                            Delete
+                          </button>
+                        )}
                       </div>
-                    ) : (
-                      <button
-                        onClick={() => setDeleteConfirm(review._id)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                        Delete
-                      </button>
                     )}
                   </div>
-                </div>
+                )}
 
                 {/* Admin Info */}
                 {review.reviewedByAdmin && (

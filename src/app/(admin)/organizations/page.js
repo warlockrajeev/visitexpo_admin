@@ -29,7 +29,9 @@ import {
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
 
 export default function OrganizationsPage() {
-  const { accessToken } = useAuth();
+  const { accessToken, hasPermission } = useAuth();
+  const canWriteOrganizations = hasPermission('organizations.write');
+  const canDeleteOrganizations = hasPermission('organizations.delete');
   const [orgs, setOrgs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -382,24 +384,32 @@ export default function OrganizationsPage() {
                     <td className="px-6 py-4 text-right">
                       <div className="flex items-center justify-end gap-1.5">
                         {/* Edit Button */}
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(org)}
-                          className="p-1.5 hover:bg-secondary rounded-lg text-muted-foreground hover:text-foreground border border-transparent hover:border-border transition-colors cursor-pointer"
-                          title="Edit Organization Details"
-                        >
-                          <Edit2 className="h-4 w-4" />
-                        </button>
+                        {canWriteOrganizations && (
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(org)}
+                            className="p-1.5 hover:bg-secondary rounded-lg text-muted-foreground hover:text-foreground border border-transparent hover:border-border transition-colors cursor-pointer"
+                            title="Edit Organization Details"
+                          >
+                            <Edit2 className="h-4 w-4" />
+                          </button>
+                        )}
 
                         {/* Delete Button */}
-                        <button
-                          type="button"
-                          onClick={() => openDeleteModal(org)}
-                          className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/10 border border-transparent hover:border-rose-500/20 transition-colors cursor-pointer"
-                          title="Permanently Delete Organization"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                        {canDeleteOrganizations && (
+                          <button
+                            type="button"
+                            onClick={() => openDeleteModal(org)}
+                            className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/10 border border-transparent hover:border-rose-500/20 transition-colors cursor-pointer"
+                            title="Permanently Delete Organization"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        )}
+
+                        {!canWriteOrganizations && !canDeleteOrganizations && (
+                          <span className="text-xs text-muted-foreground">View Only</span>
+                        )}
                       </div>
                     </td>
                   </tr>

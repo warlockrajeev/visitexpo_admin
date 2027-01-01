@@ -153,7 +153,9 @@ function formatRelativeTime(dateStr) {
 }
 
 export default function ActivityMonitorPage() {
-  const { accessToken, loading: authLoading } = useAuth();
+  const { accessToken, loading: authLoading, hasPermission } = useAuth();
+  const canWriteActivity = hasPermission('activity.write');
+  const canDeleteActivity = hasPermission('activity.delete');
 
   const [activeTab, setActiveTab] = useState('timeline');
   const [activities, setActivities] = useState([]);
@@ -548,7 +550,7 @@ export default function ActivityMonitorPage() {
           <Activity className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto" />
           <div className="text-base font-semibold text-slate-800 dark:text-slate-200">{emptyTitle}</div>
           <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">{emptySubtitle}</p>
-          {!selectedUserFilter && (
+          {!selectedUserFilter && canWriteActivity && (
             <button
               type="button"
               onClick={handleSyncHistorical}
@@ -738,15 +740,17 @@ export default function ActivityMonitorPage() {
                         >
                           <Eye className="w-4 h-4" />
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteLog(item._id)}
-                          disabled={deletingId === item._id}
-                          title="Delete activity entry"
-                          className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 disabled:opacity-40 transition cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        {canDeleteActivity && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteLog(item._id)}
+                            disabled={deletingId === item._id}
+                            title="Delete activity entry"
+                            className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 disabled:opacity-40 transition cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -1133,15 +1137,17 @@ export default function ActivityMonitorPage() {
             Auto-Refresh (45s): {autoRefresh ? 'ON' : 'OFF'}
           </button>
 
-          <button
-            type="button"
-            onClick={handleSyncHistorical}
-            disabled={syncing}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 dark:bg-indigo-900/30 dark:text-indigo-300 dark:border-indigo-800 disabled:opacity-50 transition cursor-pointer"
-          >
-            <Database className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
-            {syncing ? 'Syncing...' : 'Sync Historical Activity'}
-          </button>
+          {canWriteActivity && (
+            <button
+              type="button"
+              onClick={handleSyncHistorical}
+              disabled={syncing}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 dark:bg-indigo-900/30 dark:text-indigo-300 dark:border-indigo-800 disabled:opacity-50 transition cursor-pointer"
+            >
+              <Database className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
+              {syncing ? 'Syncing...' : 'Sync Historical Activity'}
+            </button>
+          )}
 
           <button
             type="button"

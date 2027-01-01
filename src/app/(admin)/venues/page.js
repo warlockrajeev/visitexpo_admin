@@ -438,7 +438,9 @@ function VenueFilterAutocomplete({ id, label, icon: Icon, value, options, onChan
 }
 
 export default function AdminVenuesPage() {
-  const { accessToken } = useAuth();
+  const { accessToken, hasPermission } = useAuth();
+  const canWriteVenues = hasPermission('venues.write');
+  const canDeleteVenues = hasPermission('venues.delete');
 
   // Venues data states
   const [venues, setVenues] = useState([]);
@@ -1234,23 +1236,27 @@ export default function AdminVenuesPage() {
             <span>Refresh</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => openCreateExploreModal(null)}
-            className="px-3.5 py-2 rounded-xl border border-primary/40 bg-primary/10 hover:bg-primary/20 text-primary text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer"
-          >
-            <Star className="h-3.5 w-3.5 fill-current" />
-            <span>+ Add Explore Venue</span>
-          </button>
+          {canWriteVenues && (
+            <>
+              <button
+                type="button"
+                onClick={() => openCreateExploreModal(null)}
+                className="px-3.5 py-2 rounded-xl border border-primary/40 bg-primary/10 hover:bg-primary/20 text-primary text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer"
+              >
+                <Star className="h-3.5 w-3.5 fill-current" />
+                <span>+ Add Explore Venue</span>
+              </button>
 
-          <button
-            type="button"
-            onClick={() => setIsCreateModalOpen(true)}
-            className="px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold inline-flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Add Venue</span>
-          </button>
+              <button
+                type="button"
+                onClick={() => setIsCreateModalOpen(true)}
+                className="px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold inline-flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
+              >
+                <Plus className="h-4 w-4" />
+                <span>Add Venue</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -1327,14 +1333,16 @@ export default function AdminVenuesPage() {
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => openCreateExploreModal(null)}
-              className="px-3.5 py-2 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold inline-flex items-center gap-1.5 transition-all shadow-2xs cursor-pointer"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>Add Explore Venue</span>
-            </button>
+            {canWriteVenues && (
+              <button
+                type="button"
+                onClick={() => openCreateExploreModal(null)}
+                className="px-3.5 py-2 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold inline-flex items-center gap-1.5 transition-all shadow-2xs cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Add Explore Venue</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setIsExploreSectionExpanded((prev) => !prev)}
@@ -1386,9 +1394,12 @@ export default function AdminVenuesPage() {
                         </h3>
                         <button
                           type="button"
-                          onClick={() => handleToggleExploreActive(item)}
-                          title="Click to toggle Live / Hidden on landing page"
-                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold cursor-pointer transition-colors ${
+                          disabled={!canWriteVenues}
+                          onClick={() => canWriteVenues && handleToggleExploreActive(item)}
+                          title={canWriteVenues ? 'Click to toggle Live / Hidden on landing page' : 'Status'}
+                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold transition-colors ${
+                            canWriteVenues ? 'cursor-pointer' : 'cursor-default'
+                          } ${
                             item.isActive
                               ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'
                               : 'bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400'
@@ -1423,22 +1434,26 @@ export default function AdminVenuesPage() {
                       >
                         <ExternalLink className="h-4 w-4" />
                       </a>
-                      <button
-                        type="button"
-                        onClick={() => openEditExploreModal(item)}
-                        className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer"
-                        title="Edit Explore Venue card"
-                      >
-                        <Edit className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteExploreItem(item)}
-                        className="rounded-lg p-2 text-muted-foreground hover:bg-rose-500/10 hover:text-rose-600 transition-colors cursor-pointer"
-                        title="Remove from Landing Page Explore Venues"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      {canWriteVenues && (
+                        <button
+                          type="button"
+                          onClick={() => openEditExploreModal(item)}
+                          className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer"
+                          title="Edit Explore Venue card"
+                        >
+                          <Edit className="h-4 w-4" />
+                        </button>
+                      )}
+                      {canDeleteVenues && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteExploreItem(item)}
+                          className="rounded-lg p-2 text-muted-foreground hover:bg-rose-500/10 hover:text-rose-600 transition-colors cursor-pointer"
+                          title="Remove from Landing Page Explore Venues"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -1687,21 +1702,23 @@ export default function AdminVenuesPage() {
                         <Camera className="h-3 w-3 text-primary" />
                         <span>Gallery Photos ({galleryList.length})</span>
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => openImageModal(venue)}
-                        className="text-primary hover:underline font-bold text-[10px] cursor-pointer"
-                      >
-                        + Add / Edit Images
-                      </button>
+                      {canWriteVenues && (
+                        <button
+                          type="button"
+                          onClick={() => openImageModal(venue)}
+                          className="text-primary hover:underline font-bold text-[10px] cursor-pointer"
+                        >
+                          + Add / Edit Images
+                        </button>
+                      )}
                     </div>
 
                     <div className="grid grid-cols-4 gap-1.5">
                       {galleryList.slice(0, 3).map((imgUrl, i) => (
                         <div
                           key={i}
-                          onClick={() => openImageModal(venue)}
-                          className="relative h-12 rounded-lg overflow-hidden border border-border bg-muted cursor-pointer hover:opacity-85 transition-opacity"
+                          onClick={() => canWriteVenues && openImageModal(venue)}
+                          className={`relative h-12 rounded-lg overflow-hidden border border-border bg-muted ${canWriteVenues ? 'cursor-pointer hover:opacity-85' : ''} transition-opacity`}
                         >
                           <img src={imgUrl} alt={`Photo ${i + 1}`} className="w-full h-full object-cover" />
                         </div>
@@ -1709,12 +1726,12 @@ export default function AdminVenuesPage() {
 
                       {galleryList.length > 3 ? (
                         <div
-                          onClick={() => openImageModal(venue)}
-                          className="relative h-12 rounded-lg overflow-hidden border border-border bg-muted/80 flex items-center justify-center cursor-pointer hover:bg-muted text-[11px] font-bold text-muted-foreground transition-colors"
+                          onClick={() => canWriteVenues && openImageModal(venue)}
+                          className={`relative h-12 rounded-lg overflow-hidden border border-border bg-muted/80 flex items-center justify-center ${canWriteVenues ? 'cursor-pointer hover:bg-muted' : ''} text-[11px] font-bold text-muted-foreground transition-colors`}
                         >
                           +{galleryList.length - 3} more
                         </div>
-                      ) : (
+                      ) : canWriteVenues ? (
                         <div
                           onClick={() => openImageModal(venue)}
                           className="relative h-12 rounded-lg border border-dashed border-border bg-muted/30 flex items-center justify-center cursor-pointer hover:bg-muted/60 text-muted-foreground transition-colors"
@@ -1722,72 +1739,79 @@ export default function AdminVenuesPage() {
                         >
                           <Plus className="h-3.5 w-3.5" />
                         </div>
-                      )}
+                      ) : null}
                     </div>
                   </div>
 
                   {/* Action Buttons */}
                   <div className="pt-3 border-t border-border space-y-2">
-                    <button
-                      type="button"
-                      disabled={isAddingExplore}
-                      onClick={() => handleQuickAddVenueToExplore(venue)}
-                      className={`w-full py-2 px-3 rounded-xl font-bold text-xs inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer border ${
-                        exploreMatch
-                          ? 'bg-emerald-500/10 hover:bg-emerald-500/20 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
-                          : 'bg-primary/10 hover:bg-primary/20 border-primary/30 text-primary'
-                      }`}
-                      title={
-                        exploreMatch
-                          ? 'This venue is in the Landing Page Explore Venues section — click to edit card'
-                          : 'Add this venue directly to the Landing Page Explore Venues section'
-                      }
-                    >
-                      {isAddingExplore ? (
-                        <>
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          <span>Adding to Explore Venues...</span>
-                        </>
-                      ) : exploreMatch ? (
-                        <>
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          <span>In Landing Explore Venues (Edit Card)</span>
-                        </>
-                      ) : (
-                        <>
-                          <Plus className="h-3.5 w-3.5" />
-                          <span>Add to Landing Explore Venues</span>
-                        </>
-                      )}
-                    </button>
+                    {canWriteVenues && (
+                      <button
+                        type="button"
+                        disabled={isAddingExplore}
+                        onClick={() => handleQuickAddVenueToExplore(venue)}
+                        className={`w-full py-2 px-3 rounded-xl font-bold text-xs inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer border ${
+                          exploreMatch
+                            ? 'bg-emerald-500/10 hover:bg-emerald-500/20 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-primary/10 hover:bg-primary/20 border-primary/30 text-primary'
+                        }`}
+                        title={
+                          exploreMatch
+                            ? 'This venue is in the Landing Page Explore Venues section — click to edit card'
+                            : 'Add this venue directly to the Landing Page Explore Venues section'
+                        }
+                      >
+                        {isAddingExplore ? (
+                          <>
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            <span>Adding to Explore Venues...</span>
+                          </>
+                        ) : exploreMatch ? (
+                          <>
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            <span>In Landing Explore Venues (Edit Card)</span>
+                          </>
+                        ) : (
+                          <>
+                            <Plus className="h-3.5 w-3.5" />
+                            <span>Add to Landing Explore Venues</span>
+                          </>
+                        )}
+                      </button>
+                    )}
 
                     <div className="flex items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => openImageModal(venue)}
-                        className="flex-1 py-2 px-3 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-xs inline-flex items-center justify-center gap-1.5 transition-all shadow-2xs cursor-pointer"
-                      >
-                        <Camera className="h-3.5 w-3.5" />
-                        <span>Manage Images</span>
-                      </button>
+                      {canWriteVenues ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => openImageModal(venue)}
+                            className="flex-1 py-2 px-3 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-xs inline-flex items-center justify-center gap-1.5 transition-all shadow-2xs cursor-pointer"
+                          >
+                            <Camera className="h-3.5 w-3.5" />
+                            <span>Manage Images</span>
+                          </button>
 
-                      <button
-                        type="button"
-                        onClick={() => openEditModal(venue)}
-                        className="p-2 rounded-xl border border-border hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-                        title="Edit Venue Specifications"
-                      >
-                        <Edit className="h-4 w-4" />
-                      </button>
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(venue)}
+                            className="p-2 rounded-xl border border-border hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                            title="Edit Venue Specifications"
+                          >
+                            <Edit className="h-4 w-4" />
+                          </button>
+                        </>
+                      ) : null}
 
                       <a
                         href={`${getClientUrl()}/venue/${venue.slug}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="p-2 rounded-xl border border-border hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                        className={`${canWriteVenues ? 'p-2' : 'flex-1 py-2 px-3 inline-flex items-center justify-center gap-1.5 text-xs font-bold'} rounded-xl border border-border hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer`}
                         title="View Live Venue Profile on Client Portal"
                       >
                         <ExternalLink className="h-4 w-4" />
+                        {!canWriteVenues && <span>View Live Venue</span>}
                       </a>
                     </div>
                   </div>
@@ -1846,30 +1870,39 @@ export default function AdminVenuesPage() {
                         </span>
                       </td>
                       <td className="py-3 px-4">
-                        <button
-                          type="button"
-                          disabled={isAddingExplore}
-                          onClick={() => handleQuickAddVenueToExplore(venue)}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition-colors cursor-pointer border ${
-                            exploreMatch
-                              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
-                              : 'bg-primary/10 border-primary/30 text-primary hover:bg-primary/20'
-                          }`}
-                        >
-                          {isAddingExplore ? (
-                            <Loader2 className="h-3 w-3 animate-spin" />
-                          ) : exploreMatch ? (
-                            <>
-                              <CheckCircle2 className="h-3 w-3" />
-                              <span>{exploreMatch.isActive ? 'In Explore' : 'Explore (Hidden)'}</span>
-                            </>
-                          ) : (
-                            <>
-                              <Plus className="h-3 w-3" />
-                              <span>Add to Explore</span>
-                            </>
-                          )}
-                        </button>
+                        {canWriteVenues ? (
+                          <button
+                            type="button"
+                            disabled={isAddingExplore}
+                            onClick={() => handleQuickAddVenueToExplore(venue)}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition-colors cursor-pointer border ${
+                              exploreMatch
+                                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                                : 'bg-primary/10 border-primary/30 text-primary hover:bg-primary/20'
+                            }`}
+                          >
+                            {isAddingExplore ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : exploreMatch ? (
+                              <>
+                                <CheckCircle2 className="h-3 w-3" />
+                                <span>{exploreMatch.isActive ? 'In Explore' : 'Explore (Hidden)'}</span>
+                              </>
+                            ) : (
+                              <>
+                                <Plus className="h-3 w-3" />
+                                <span>Add to Explore</span>
+                              </>
+                            )}
+                          </button>
+                        ) : exploreMatch ? (
+                          <span className="px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 border bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300">
+                            <CheckCircle2 className="h-3 w-3" />
+                            <span>{exploreMatch.isActive ? 'In Explore' : 'Explore (Hidden)'}</span>
+                          </span>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
                       </td>
                       <td className="py-3 px-4">
                         <span className="inline-flex items-center gap-1 font-semibold text-muted-foreground">
@@ -1879,22 +1912,26 @@ export default function AdminVenuesPage() {
                       </td>
                       <td className="py-3 px-4 text-right">
                         <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => openImageModal(venue)}
-                            className="px-2.5 py-1.5 rounded-lg bg-primary text-primary-foreground font-bold text-[11px] inline-flex items-center gap-1 hover:bg-primary/90 transition-colors cursor-pointer"
-                          >
-                            <Camera className="h-3 w-3" />
-                            <span>Images</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(venue)}
-                            className="p-1.5 rounded-lg border border-border hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer"
-                            title="Edit Venue Details"
-                          >
-                            <Edit className="h-3.5 w-3.5" />
-                          </button>
+                          {canWriteVenues && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => openImageModal(venue)}
+                                className="px-2.5 py-1.5 rounded-lg bg-primary text-primary-foreground font-bold text-[11px] inline-flex items-center gap-1 hover:bg-primary/90 transition-colors cursor-pointer"
+                              >
+                                <Camera className="h-3 w-3" />
+                                <span>Images</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openEditModal(venue)}
+                                className="p-1.5 rounded-lg border border-border hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer"
+                                title="Edit Venue Details"
+                              >
+                                <Edit className="h-3.5 w-3.5" />
+                              </button>
+                            </>
+                          )}
                           <a
                             href={`${getClientUrl()}/venue/${venue.slug}`}
                             target="_blank"
@@ -2149,14 +2186,16 @@ export default function AdminVenuesPage() {
                           >
                             Set as Cover
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveGalleryImage(imgUrl)}
-                            className="p-1 rounded-md bg-rose-600 hover:bg-rose-700 text-white transition-colors cursor-pointer"
-                            title="Remove photo from gallery"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          {canDeleteVenues && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveGalleryImage(imgUrl)}
+                              className="p-1 rounded-md bg-rose-600 hover:bg-rose-700 text-white transition-colors cursor-pointer"
+                              title="Remove photo from gallery"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
                         </div>
 
                         {/* Cover Indicator Badge */}
@@ -2419,7 +2458,7 @@ export default function AdminVenuesPage() {
               </div>
 
               <div className="flex items-center justify-between gap-3 border-t border-border pt-4">
-                {editingExploreItem ? (
+                {editingExploreItem && canDeleteVenues ? (
                   <button
                     type="button"
                     onClick={() => handleDeleteExploreItem(editingExploreItem)}

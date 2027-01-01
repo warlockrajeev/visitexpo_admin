@@ -24,7 +24,8 @@ const statusStyles = {
 };
 
 export default function VenueReportsPage() {
-  const { accessToken, loading: authLoading } = useAuth();
+  const { accessToken, loading: authLoading, hasPermission } = useAuth();
+  const canWriteVenues = hasPermission('venues.write');
   const [reports, setReports] = useState([]);
   const [statusFilter, setStatusFilter] = useState('pending');
   const [loading, setLoading] = useState(true);
@@ -177,21 +178,23 @@ export default function VenueReportsPage() {
                     Submitted {new Date(report.createdAt).toLocaleString()}
                   </p>
                 </div>
-                <label className="flex shrink-0 items-center gap-2 text-xs font-bold text-muted-foreground">
-                  Update status
-                  <select
-                    value={report.status}
-                    disabled={updatingId === report._id}
-                    onChange={(event) => updateStatus(report._id, event.target.value)}
-                    className="rounded-xl border border-border bg-background px-3 py-2 text-xs font-bold text-foreground disabled:opacity-50"
-                    aria-label={`Update status for report about ${report.venueName}`}
-                  >
-                    <option value="pending">Pending</option>
-                    <option value="reviewing">Reviewing</option>
-                    <option value="resolved">Resolved</option>
-                    <option value="dismissed">Dismissed</option>
-                  </select>
-                </label>
+                {canWriteVenues && (
+                  <label className="flex shrink-0 items-center gap-2 text-xs font-bold text-muted-foreground">
+                    Update status
+                    <select
+                      value={report.status}
+                      disabled={updatingId === report._id}
+                      onChange={(event) => updateStatus(report._id, event.target.value)}
+                      className="rounded-xl border border-border bg-background px-3 py-2 text-xs font-bold text-foreground disabled:opacity-50"
+                      aria-label={`Update status for report about ${report.venueName}`}
+                    >
+                      <option value="pending">Pending</option>
+                      <option value="reviewing">Reviewing</option>
+                      <option value="resolved">Resolved</option>
+                      <option value="dismissed">Dismissed</option>
+                    </select>
+                  </label>
+                )}
               </div>
             </article>
           ))}

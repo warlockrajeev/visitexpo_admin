@@ -82,7 +82,8 @@ const validateTicketInput = (text, fieldName = 'Text') => {
 };
 
 export default function SupportTicketsPage() {
-  const { accessToken } = useAuth();
+  const { accessToken, hasPermission } = useAuth();
+  const canWriteTickets = hasPermission('tickets.write');
   const [activeTab, setActiveTab] = useState('support'); // 'support' or 'event_tickets'
   
   // Support Tickets API state
@@ -220,6 +221,7 @@ export default function SupportTicketsPage() {
 
   // 4. Resolve support ticket
   const resolveTicket = async (tktId, notes = 'Resolved by Super Admin') => {
+    if (!canWriteTickets) return;
     setUpdatingStatus(true);
     try {
       const headers = accessToken ? { Authorization: `Bearer ${accessToken}` } : {};
@@ -244,6 +246,7 @@ export default function SupportTicketsPage() {
 
   // 5. Handle status update
   const updateStatus = async (tktId, newStatus) => {
+    if (!canWriteTickets) return;
     setUpdatingStatus(true);
     try {
       const headers = accessToken ? { Authorization: `Bearer ${accessToken}` } : {};
@@ -267,6 +270,7 @@ export default function SupportTicketsPage() {
 
   // 6. Handle priority update
   const updatePriority = async (tktId, newPriority) => {
+    if (!canWriteTickets) return;
     try {
       const headers = accessToken ? { Authorization: `Bearer ${accessToken}` } : {};
       const res = await axios.put(
@@ -288,7 +292,7 @@ export default function SupportTicketsPage() {
   // 7. Post response to ticket thread
   const handlePostAdminReply = async (e) => {
     e.preventDefault();
-    if (!selectedTicket) return;
+    if (!canWriteTickets || !selectedTicket) return;
 
     const validation = validateTicketInput(replyMessage, 'Reply message');
     if (!validation.valid) {
@@ -520,9 +524,10 @@ export default function SupportTicketsPage() {
                           </td>
 
                           <td className="px-6 py-4">
-                            <select
-                              value={t.priority}
-                              onChange={(e) => updatePriority(t._id, e.target.value)}
+                            {canWriteTickets ? (
+                              <select
+                                value={t.priority}
+                                onChange={(e) => updatePriority(t._id, e.target.value)}
                               className={`rounded px-2 py-1 text-xs font-bold uppercase border bg-background text-center focus:outline-none ${
                                 t.priority === 'urgent' || t.priority === 'high'
                                   ? 'bg-red-500/10 text-red-500 border-red-500/20'
@@ -535,7 +540,10 @@ export default function SupportTicketsPage() {
                               <option value="medium">Medium</option>
                               <option value="high">High</option>
                               <option value="urgent">Urgent</option>
-                            </select>
+                              </select>
+                            ) : (
+                              <span className="text-xs font-bold uppercase text-muted-foreground">{t.priority}</span>
+                            )}
                           </td>
 
                           <td className="px-6 py-4">
@@ -558,7 +566,7 @@ export default function SupportTicketsPage() {
                               <MessageSquare className="h-3.5 w-3.5" /> Thread ({t.responses?.length || 0})
                             </button>
 
-                            {isPending && (
+                            {canWriteTickets && isPending && (
                               <button
                                 onClick={() => resolveTicket(t._id)}
                                 className="inline-flex items-center gap-1 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 px-3 py-1.5 rounded-lg shadow-sm transition-all"
@@ -700,29 +708,37 @@ export default function SupportTicketsPage() {
                 </div>
                 <div>
                   <span className="text-muted-foreground block">Priority</span>
-                  <select
-                    value={selectedTicket.priority}
-                    onChange={(e) => updatePriority(selectedTicket._id, e.target.value)}
-                    className="font-bold capitalize bg-transparent border-none p-0 text-xs focus:outline-none text-primary cursor-pointer"
-                  >
-                    <option value="low">Low</option>
-                    <option value="medium">Medium</option>
-                    <option value="high">High</option>
-                    <option value="urgent">Urgent</option>
-                  </select>
+                  {canWriteTickets ? (
+                    <select
+                      value={selectedTicket.priority}
+                      onChange={(e) => updatePriority(selectedTicket._id, e.target.value)}
+                      className="font-bold capitalize bg-transparent border-none p-0 text-xs focus:outline-none text-primary cursor-pointer"
+                    >
+                      <option value="low">Low</option>
+                      <option value="medium">Medium</option>
+                      <option value="high">High</option>
+                      <option value="urgent">Urgent</option>
+                    </select>
+                  ) : (
+                    <span className="font-bold capitalize text-foreground">{selectedTicket.priority}</span>
+                  )}
                 </div>
                 <div>
                   <span className="text-muted-foreground block">Status</span>
-                  <select
-                    value={selectedTicket.status}
-                    onChange={(e) => updateStatus(selectedTicket._id, e.target.value)}
-                    className="font-bold capitalize bg-transparent border-none p-0 text-xs focus:outline-none text-emerald-500 cursor-pointer"
-                  >
-                    <option value="open">Open</option>
-                    <option value="in_progress">In Progress</option>
-                    <option value="resolved">Resolved</option>
-                    <option value="closed">Closed</option>
-                  </select>
+                  {canWriteTickets ? (
+                    <select
+                      value={selectedTicket.status}
+                      onChange={(e) => updateStatus(selectedTicket._id, e.target.value)}
+                      className="font-bold capitalize bg-transparent border-none p-0 text-xs focus:outline-none text-emerald-500 cursor-pointer"
+                    >
+                      <option value="open">Open</option>
+                      <option value="in_progress">In Progress</option>
+                      <option value="resolved">Resolved</option>
+                      <option value="closed">Closed</option>
+                    </select>
+                  ) : (
+                    <span className="font-bold capitalize text-foreground">{selectedTicket.status}</span>
+                  )}
                 </div>
               </div>
 
@@ -773,7 +789,8 @@ export default function SupportTicketsPage() {
 
             {/* Modal Footer - Post Reply & Resolve */}
             <div className="p-4 border-t border-border bg-muted/20 space-y-3">
-              <form onSubmit={handlePostAdminReply} noValidate className="flex gap-2">
+              {canWriteTickets && (
+                <form onSubmit={handlePostAdminReply} noValidate className="flex gap-2">
                 <input
                   type="text"
                   value={replyMessage}
@@ -790,9 +807,10 @@ export default function SupportTicketsPage() {
                   {postingReply ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
                   Send Reply
                 </button>
-              </form>
+                </form>
+              )}
 
-              {selectedTicket.status !== 'resolved' && (
+              {canWriteTickets && selectedTicket.status !== 'resolved' && (
                 <div className="flex items-center justify-between pt-1">
                   <input
                     type="text"

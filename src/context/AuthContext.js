@@ -143,6 +143,44 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  const refreshUser = async (tokenOverride = null) => {
+    const tokenToUse = tokenOverride || accessToken;
+    if (!tokenToUse) return null;
+    try {
+      const userRes = await axios.get(`${API_URL}/auth/me`, {
+        headers: { Authorization: `Bearer ${tokenToUse}` }
+      });
+      if (userRes.data?.user) {
+        if (userRes.data.user.status === 'suspended' || userRes.data.user.isSuspended) {
+          setUser(null);
+          setAccessToken(null);
+          return null;
+        }
+        setUser(userRes.data.user);
+        return userRes.data.user;
+      }
+    } catch (_) {
+      // Ignore transient refresh errors
+    }
+    return null;
+  };
+
+  // Live-sync subadmin permissions whenever tab regains focus so RBAC updates take effect immediately
+  useEffect(() => {
+    if (!accessToken) return undefined;
+    const handleFocus = () => {
+      if (typeof document === 'undefined' || !document.hidden) {
+        refreshUser(accessToken);
+      }
+    };
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleFocus);
+    return () => {
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleFocus);
+    };
+  }, [accessToken]);
+
   const isSuperAdmin = user?.role === 'super_admin';
 
   const hasPermission = (permissionKey) => {
@@ -150,11 +188,29 @@ export const AuthProvider = ({ children }) => {
     if (user.role === 'super_admin') return true;
     if (!permissionKey) return true;
     const perms = Array.isArray(user.permissions) ? user.permissions : [];
-    return perms.includes('*') || perms.includes(permissionKey);
+    if (perms.includes('*') || perms.includes(permissionKey)) return true;
+
+    const separatorIndex = permissionKey.lastIndexOf('.');
+    if (separatorIndex < 0) return false;
+
+    const moduleId = permissionKey.slice(0, separatorIndex);
+    const requestedAction = permissionKey.slice(separatorIndex + 1);
+    const actionAliases = {
+      view: ['read', 'view', 'access', 'write', 'edit', 'delete', 'manage'],
+      read: ['read', 'view', 'access', 'write', 'edit', 'delete', 'manage'],
+      access: ['read', 'view', 'access', 'write', 'edit', 'delete', 'manage'],
+      manage: ['write', 'edit', 'manage', 'access'],
+      write: ['write', 'edit', 'manage', 'access'],
+      edit: ['write', 'edit', 'manage', 'access'],
+      delete: ['delete', 'manage', 'access']
+    };
+
+    return (actionAliases[requestedAction] || [requestedAction])
+      .some((action) => perms.includes(`${moduleId}.${action}`));
   };
 
   return (
-    <AuthContext.Provider value={{ user, accessToken, loading, login, logout, isSuperAdmin, hasPermission }}>
+    <AuthContext.Provider value={{ user, accessToken, loading, login, logout, isSuperAdmin, hasPermission, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );

@@ -109,7 +109,9 @@ const formatDateTime = (dateVal) => {
 };
 
 export default function PlansManagementPage() {
-  const { accessToken } = useAuth();
+  const { accessToken, hasPermission } = useAuth();
+  const canWritePlans = hasPermission('plans.write');
+  const canDeletePlans = hasPermission('plans.delete');
 
   const [activeTab, setActiveTab] = useState('plans'); // 'plans' | 'growth' | 'inquiries' | 'matrix'
   const [plans, setPlans] = useState([]);
@@ -806,23 +808,25 @@ export default function PlansManagementPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={() => handleToggleGeneralMailCharge(growthPlan ? plans.find((p) => p.planId === 'free')?.pricing?.generalEmailPrice ?? 1499 : 1499)}
-            disabled={actionLoading}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
-              plans.find((p) => p.planId === 'free')?.pricing?.generalEmailPrice === 0
-                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20'
-                : 'border-border bg-secondary hover:bg-secondary/80 text-foreground'
-            }`}
-            title="Toggle whether personal emails (@gmail, @yahoo) are charged Rs.1499 or free"
-          >
-            <Gift className="h-3.5 w-3.5 text-amber-500" />
-            <span>
-              {plans.find((p) => p.planId === 'free')?.pricing?.generalEmailPrice === 0
-                ? 'General Mail: No Charge (₹0 Free)'
-                : 'General Mail: ₹1,499 (Click to Make Free)'}
-            </span>
-          </button>
+          {canWritePlans && (
+            <button
+              onClick={() => handleToggleGeneralMailCharge(growthPlan ? plans.find((p) => p.planId === 'free')?.pricing?.generalEmailPrice ?? 1499 : 1499)}
+              disabled={actionLoading}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
+                plans.find((p) => p.planId === 'free')?.pricing?.generalEmailPrice === 0
+                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20'
+                  : 'border-border bg-secondary hover:bg-secondary/80 text-foreground'
+              }`}
+              title="Toggle whether personal emails (@gmail, @yahoo) are charged Rs.1499 or free"
+            >
+              <Gift className="h-3.5 w-3.5 text-amber-500" />
+              <span>
+                {plans.find((p) => p.planId === 'free')?.pricing?.generalEmailPrice === 0
+                  ? 'General Mail: No Charge (₹0 Free)'
+                  : 'General Mail: ₹1,499 (Click to Make Free)'}
+              </span>
+            </button>
+          )}
 
           <button
             onClick={fetchPlans}
@@ -833,15 +837,17 @@ export default function PlansManagementPage() {
             Refresh
           </button>
 
-          <button
-            onClick={handleRestoreDefaults}
-            disabled={actionLoading}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-amber-500 text-xs font-semibold transition-all cursor-pointer"
-            title="Reset Free, Starter, Enterprise, and Growth to official pricing specifications"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            Reset to Official Defaults
-          </button>
+          {canWritePlans && (
+            <button
+              onClick={handleRestoreDefaults}
+              disabled={actionLoading}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-amber-500 text-xs font-semibold transition-all cursor-pointer"
+              title="Reset Free, Starter, Enterprise, and Growth to official pricing specifications"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Reset to Official Defaults
+            </button>
+          )}
         </div>
       </div>
 
@@ -1002,26 +1008,28 @@ export default function PlansManagementPage() {
                         )}
                       </div>
 
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          onClick={() => handleTogglePlanActive(plan)}
-                          title={plan.isActive ? 'Deactivate plan' : 'Activate plan'}
-                          className={`p-1.5 rounded-lg border text-xs cursor-pointer transition-colors ${
-                            plan.isActive
-                              ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20 hover:bg-emerald-500/20'
-                              : 'bg-rose-500/10 text-rose-500 border-rose-500/20 hover:bg-rose-500/20'
-                          }`}
-                        >
-                          {plan.isActive ? <Check className="h-3.5 w-3.5" /> : <X className="h-3.5 w-3.5" />}
-                        </button>
-                        <button
-                          onClick={() => handleOpenEdit(plan)}
-                          className="p-1.5 rounded-lg border border-border bg-secondary hover:bg-secondary/80 text-foreground text-xs cursor-pointer transition-colors"
-                          title="Edit plan details & prices"
-                        >
-                          <Edit3 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
+                      {canWritePlans && (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            onClick={() => handleTogglePlanActive(plan)}
+                            title={plan.isActive ? 'Deactivate plan' : 'Activate plan'}
+                            className={`p-1.5 rounded-lg border text-xs cursor-pointer transition-colors ${
+                              plan.isActive
+                                ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20 hover:bg-emerald-500/20'
+                                : 'bg-rose-500/10 text-rose-500 border-rose-500/20 hover:bg-rose-500/20'
+                            }`}
+                          >
+                            {plan.isActive ? <Check className="h-3.5 w-3.5" /> : <X className="h-3.5 w-3.5" />}
+                          </button>
+                          <button
+                            onClick={() => handleOpenEdit(plan)}
+                            className="p-1.5 rounded-lg border border-border bg-secondary hover:bg-secondary/80 text-foreground text-xs cursor-pointer transition-colors"
+                            title="Edit plan details & prices"
+                          >
+                            <Edit3 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      )}
                     </div>
 
                     <p className="text-xs text-muted-foreground leading-relaxed">
@@ -1046,22 +1054,24 @@ export default function PlansManagementPage() {
                             <span className="text-muted-foreground">Proposed Event Research:</span>
                             <span className="font-bold text-amber-500 font-mono">₹4,999</span>
                           </div>
-                          <div className="pt-2 border-t border-border/60 flex items-center justify-between">
-                            <span className="text-[11px] font-semibold text-foreground">
-                              No Charge for General Mail:
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => handleToggleGeneralMailCharge(plan.pricing?.generalEmailPrice ?? 1499)}
-                              className={`px-2 py-0.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
-                                plan.pricing?.generalEmailPrice === 0
-                                  ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/30'
-                                  : 'bg-secondary text-muted-foreground border border-border hover:text-foreground'
-                              }`}
-                            >
-                              {plan.pricing?.generalEmailPrice === 0 ? '✓ Active (₹0 Free)' : 'Set No Charge (₹0)'}
-                            </button>
-                          </div>
+                          {canWritePlans && (
+                            <div className="pt-2 border-t border-border/60 flex items-center justify-between">
+                              <span className="text-[11px] font-semibold text-foreground">
+                                No Charge for General Mail:
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleToggleGeneralMailCharge(plan.pricing?.generalEmailPrice ?? 1499)}
+                                className={`px-2 py-0.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                                  plan.pricing?.generalEmailPrice === 0
+                                    ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/30'
+                                    : 'bg-secondary text-muted-foreground border border-border hover:text-foreground'
+                                }`}
+                              >
+                                {plan.pricing?.generalEmailPrice === 0 ? '✓ Active (₹0 Free)' : 'Set No Charge (₹0)'}
+                              </button>
+                            </div>
+                          )}
                         </>
                       ) : plan.planId === 'growth' ? (
                         <>
@@ -1180,6 +1190,7 @@ export default function PlansManagementPage() {
 
           <div className="grid gap-6 lg:grid-cols-12 items-start">
             {/* Left 5 Cols: Assignment Console */}
+            {canWritePlans && (
             <div className="lg:col-span-5 bg-card border border-border rounded-2xl p-6 shadow-sm space-y-5">
               <div className="flex items-center justify-between border-b border-border pb-3">
                 <div className="flex items-center gap-2">
@@ -1331,7 +1342,7 @@ export default function PlansManagementPage() {
                       </button>
                     </div>
 
-                    {(selectedUser.hasGrowthPlan || (selectedUser.plan && selectedUser.plan !== 'free')) && (
+                    {canDeletePlans && (selectedUser.hasGrowthPlan || (selectedUser.plan && selectedUser.plan !== 'free')) && (
                       <div className="pt-2 border-t border-border/60 flex items-center gap-2 flex-wrap">
                         {selectedUser.hasGrowthPlan && (
                           <button
@@ -1384,16 +1395,18 @@ export default function PlansManagementPage() {
                         </span>
                       </div>
                       <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={handleBulkRemovePlan}
-                          disabled={revertingPlan}
-                          className="px-2.5 py-1 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-500 hover:text-red-400 text-xs font-semibold cursor-pointer border border-red-500/30 transition-colors inline-flex items-center gap-1 disabled:opacity-50"
-                          title="Revert all selected users back to Free plan"
-                        >
-                          <RotateCcw className={`h-3 w-3 ${revertingPlan ? 'animate-spin' : ''}`} />
-                          <span>Revert Selected ({selectedUsers.length}) to Free</span>
-                        </button>
+                        {canDeletePlans && (
+                          <button
+                            type="button"
+                            onClick={handleBulkRemovePlan}
+                            disabled={revertingPlan}
+                            className="px-2.5 py-1 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-500 hover:text-red-400 text-xs font-semibold cursor-pointer border border-red-500/30 transition-colors inline-flex items-center gap-1 disabled:opacity-50"
+                            title="Revert all selected users back to Free plan"
+                          >
+                            <RotateCcw className={`h-3 w-3 ${revertingPlan ? 'animate-spin' : ''}`} />
+                            <span>Revert Selected ({selectedUsers.length}) to Free</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => setSelectedUsers([])}
@@ -1695,9 +1708,10 @@ export default function PlansManagementPage() {
                 </div>
               </form>
             </div>
+            )}
 
             {/* Right 7 Cols: Active Subscriptions & Assigned Plans Directory */}
-            <div className="lg:col-span-7 bg-card border border-border rounded-2xl p-6 shadow-sm space-y-4">
+            <div className={`${canWritePlans ? 'lg:col-span-7' : 'lg:col-span-12'} bg-card border border-border rounded-2xl p-6 shadow-sm space-y-4`}>
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border pb-3">
                 <div>
                   <h4 className="font-bold text-sm text-foreground flex items-center gap-2">
@@ -1716,16 +1730,18 @@ export default function PlansManagementPage() {
                         <Check className="h-3.5 w-3.5" />
                         <span>{selectedUsers.length} selected</span>
                       </span>
-                      <button
-                        type="button"
-                        onClick={handleBulkRemovePlan}
-                        disabled={revertingPlan}
-                        className="px-2.5 py-1 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-500 hover:text-red-400 border border-red-500/30 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
-                        title="Revert selected users back to Free plan"
-                      >
-                        <RotateCcw className={`h-3.5 w-3.5 ${revertingPlan ? 'animate-spin' : ''}`} />
-                        <span>Revert ({selectedUsers.length}) to Free</span>
-                      </button>
+                      {canDeletePlans && (
+                        <button
+                          type="button"
+                          onClick={handleBulkRemovePlan}
+                          disabled={revertingPlan}
+                          className="px-2.5 py-1 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-500 hover:text-red-400 border border-red-500/30 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                          title="Revert selected users back to Free plan"
+                        >
+                          <RotateCcw className={`h-3.5 w-3.5 ${revertingPlan ? 'animate-spin' : ''}`} />
+                          <span>Revert ({selectedUsers.length}) to Free</span>
+                        </button>
+                      )}
                     </>
                   )}
                   <select
@@ -1901,22 +1917,24 @@ export default function PlansManagementPage() {
 
                                 <td className="py-3 text-right">
                                   <div className="flex items-center justify-end gap-1.5">
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setSelectedUsers([u]);
-                                        setAssignFormData({
-                                          ...INITIAL_ASSIGN_FORM_DATA,
-                                          planId: sub.plan || 'free',
-                                          billingCycle: sub.paymentCycle || 'yearly',
-                                          price: sub.price ?? 0
-                                        });
-                                      }}
-                                      className="px-2.5 py-1 rounded-lg bg-secondary hover:bg-secondary/80 text-foreground text-[11px] font-semibold cursor-pointer border border-border"
-                                    >
-                                      Modify
-                                    </button>
-                                    {sub.status === 'active' && sub.plan === 'growth' && (
+                                    {canWritePlans && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setSelectedUsers([u]);
+                                          setAssignFormData({
+                                            ...INITIAL_ASSIGN_FORM_DATA,
+                                            planId: sub.plan || 'free',
+                                            billingCycle: sub.paymentCycle || 'yearly',
+                                            price: sub.price ?? 0
+                                          });
+                                        }}
+                                        className="px-2.5 py-1 rounded-lg bg-secondary hover:bg-secondary/80 text-foreground text-[11px] font-semibold cursor-pointer border border-border"
+                                      >
+                                        Modify
+                                      </button>
+                                    )}
+                                    {canDeletePlans && sub.status === 'active' && sub.plan === 'growth' && (
                                       <button
                                         type="button"
                                         onClick={() =>
@@ -1936,7 +1954,7 @@ export default function PlansManagementPage() {
                                         <span>Remove Add-on</span>
                                       </button>
                                     )}
-                                    {sub.status === 'active' && sub.plan !== 'growth' && sub.plan !== 'free' && (
+                                    {canDeletePlans && sub.status === 'active' && sub.plan !== 'growth' && sub.plan !== 'free' && (
                                       <button
                                         type="button"
                                         onClick={() =>
@@ -2246,8 +2264,8 @@ export default function PlansManagementPage() {
                                 }}
                                 className="px-2.5 py-1.5 rounded-lg border border-border bg-secondary hover:bg-secondary/80 text-foreground font-semibold text-[11px] cursor-pointer inline-flex items-center gap-1"
                               >
-                                <Edit3 className="h-3 w-3" />
-                                Manage
+                                {canWritePlans ? <Edit3 className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+                                {canWritePlans ? 'Manage' : 'View'}
                               </button>
                             </td>
                           </tr>
@@ -2877,34 +2895,38 @@ export default function PlansManagementPage() {
             </div>
 
             <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-border">
-              <button
-                type="button"
-                onClick={() => {
-                  setInquiryStatus(activeInquiry.status || 'new');
-                  setInquiryNotes(activeInquiry.adminNotes || '');
-                }}
-                className="px-3.5 py-2 rounded-xl border border-border bg-secondary hover:bg-secondary/80 text-foreground font-semibold text-xs cursor-pointer flex items-center gap-1.5 transition-all"
-                title="Reset inquiry status and notes"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span>Reset</span>
-              </button>
+              {canWritePlans && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInquiryStatus(activeInquiry.status || 'new');
+                    setInquiryNotes(activeInquiry.adminNotes || '');
+                  }}
+                  className="px-3.5 py-2 rounded-xl border border-border bg-secondary hover:bg-secondary/80 text-foreground font-semibold text-xs cursor-pointer flex items-center gap-1.5 transition-all"
+                  title="Reset inquiry status and notes"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Reset</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setShowInquiryModal(false)}
                 className="px-4 py-2 rounded-xl border border-border bg-secondary hover:bg-secondary/80 text-foreground font-semibold text-xs cursor-pointer"
               >
-                Cancel
+                {canWritePlans ? 'Cancel' : 'Close'}
               </button>
-              <button
-                type="button"
-                onClick={handleUpdateInquiry}
-                disabled={actionLoading}
-                className="px-5 py-2 rounded-xl bg-primary text-black font-bold text-xs hover:bg-primary/90 cursor-pointer flex items-center gap-1.5"
-              >
-                {actionLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
-                Save Status
-              </button>
+              {canWritePlans && (
+                <button
+                  type="button"
+                  onClick={handleUpdateInquiry}
+                  disabled={actionLoading}
+                  className="px-5 py-2 rounded-xl bg-primary text-black font-bold text-xs hover:bg-primary/90 cursor-pointer flex items-center gap-1.5"
+                >
+                  {actionLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                  Save Status
+                </button>
+              )}
             </div>
           </div>
         </div>

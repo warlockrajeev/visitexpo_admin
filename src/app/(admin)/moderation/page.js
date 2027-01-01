@@ -51,7 +51,9 @@ const formatLocalDateTime = (value) => {
 
 export default function ModerationPage() {
   const router = useRouter();
-  const { accessToken, loading: authLoading } = useAuth();
+  const { accessToken, loading: authLoading, hasPermission } = useAuth();
+  const canWriteModeration = hasPermission('moderation.write');
+  const canDeleteEvents = hasPermission('moderation.delete') || hasPermission('events.delete');
   const [activeTab, setActiveTab] = useState('exhibitors'); // exhibitors, claims, events, archived
 
   // Data States
@@ -277,6 +279,7 @@ export default function ModerationPage() {
 
   // Archive or Restore any moderation request (Exhibitor, Event Claim, or Event Submission)
   const handleArchiveToggle = async (type, id, archived = true, label = 'request') => {
+    if (!canWriteModeration) return false;
     if (archived) {
       const confirmed = await showSweetConfirm({
         title: `Archive this ${label}?`,
@@ -320,6 +323,7 @@ export default function ModerationPage() {
 
   // Bulk Archive Event Submissions
   const handleBulkArchiveEvents = async (idsOverride = null) => {
+    if (!canWriteModeration) return false;
     const ids = idsOverride || selectedEventIds;
     if (!ids || ids.length === 0) {
       setMessage({ type: 'error', text: 'Please select at least one event first.' });
@@ -366,6 +370,7 @@ export default function ModerationPage() {
 
   // Handle Exhibitor Action (Approve / Reject)
   const handleExhibitorAction = async (exhibitorId, status) => {
+    if (!canWriteModeration) return false;
     const action = status === 'approved' ? 'approve' : 'reject';
     const confirmed = await confirmModerationAction(action, 'exhibitor application');
     if (!confirmed) return false;
@@ -394,6 +399,7 @@ export default function ModerationPage() {
   };
 
   const handleClaimStatusChange = async (claimId, action) => {
+    if (!canWriteModeration) return false;
     const confirmed = await confirmModerationAction(action, 'claim');
     if (!confirmed) return false;
 
@@ -420,6 +426,7 @@ export default function ModerationPage() {
   };
 
   const handleEventAction = async (eventId, action, rejectionReason = '', skipConfirmation = false) => {
+    if (!canWriteModeration) return false;
     if (!skipConfirmation) {
       const confirmed = await confirmModerationAction(action, 'event');
       if (!confirmed) return false;
@@ -469,6 +476,7 @@ export default function ModerationPage() {
   };
 
   const handleBulkEventAction = async (actionToRun, idsOverride = null, rejectionReason = '', skipConfirmation = false) => {
+    if (!canWriteModeration) return false;
     const action = actionToRun || bulkSelectAction || 'approve';
     const ids = idsOverride || selectedEventIds;
     if (!ids || ids.length === 0) {
@@ -538,6 +546,7 @@ export default function ModerationPage() {
 
   const handleConfirmEventRejection = async (e) => {
     e.preventDefault();
+    if (!canWriteModeration) return;
     const reason = eventRejectionReason.trim();
     if (!reason || !eventRejectionRequest) return;
 
@@ -551,6 +560,7 @@ export default function ModerationPage() {
   };
 
   const handleBulkSelectDropdown = (val) => {
+    if (!canWriteModeration) return;
     if (val === 'select_all') {
       setSelectedEventIds(filteredEvents.map(e => e._id));
     } else if (val === 'deselect_all') {
@@ -575,7 +585,7 @@ export default function ModerationPage() {
   const [deleteLoading, setDeleteLoading] = useState(false);
 
   const handleConfirmDeleteEvent = async () => {
-    if (!eventToDelete) return;
+    if (!canDeleteEvents || !eventToDelete) return;
     setDeleteLoading(true);
     setMessage({ type: '', text: '' });
     const targetId = eventToDelete._id || eventToDelete.id || eventToDelete.slug || eventToDelete.wpPostId;
@@ -634,6 +644,7 @@ export default function ModerationPage() {
   };
 
   const handleSyncToWordPress = async (eventId) => {
+    if (!canWriteModeration) return;
     setActionLoadingId(eventId);
     setMessage({ type: '', text: '' });
     try {
@@ -950,6 +961,8 @@ export default function ModerationPage() {
                             >
                               <Eye className="h-3.5 w-3.5" /> Inspect Details
                             </Link>
+                            {canWriteModeration && (
+                              <>
                             <button
                               type="button"
                               onClick={() => handleArchiveToggle('exhibitors', ex._id, true, 'exhibitor request')}
@@ -977,6 +990,8 @@ export default function ModerationPage() {
                                 <Check className="h-3.5 w-3.5" />
                               )} Approve Booth
                             </button>
+                              </>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -1057,6 +1072,7 @@ export default function ModerationPage() {
                           {ex.updatedAt ? new Date(ex.updatedAt).toLocaleDateString() : 'Recently'}
                         </td>
                         <td className="px-6 py-4 text-right">
+                          {canWriteModeration && (
                           <button
                             type="button"
                             onClick={() => handleArchiveToggle('exhibitors', ex._id, true, 'exhibitor record')}
@@ -1066,6 +1082,7 @@ export default function ModerationPage() {
                           >
                             <Archive className="h-3.5 w-3.5" /> Archive
                           </button>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -1139,6 +1156,8 @@ export default function ModerationPage() {
                             >
                               <Eye className="h-3.5 w-3.5" /> Inspect Details
                             </Link>
+                            {canWriteModeration && (
+                              <>
                             <button
                               type="button"
                               onClick={() => handleArchiveToggle('claims', claim._id, true, 'event claim request')}
@@ -1168,6 +1187,8 @@ export default function ModerationPage() {
                                 </>
                               )}
                             </button>
+                              </>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -1230,6 +1251,7 @@ export default function ModerationPage() {
                           {claim.updatedAt ? new Date(claim.updatedAt).toLocaleDateString() : 'Recently'}
                         </td>
                         <td className="px-6 py-4 text-right">
+                          {canWriteModeration && (
                           <button
                             type="button"
                             onClick={() => handleArchiveToggle('claims', claim._id, true, 'claim record')}
@@ -1239,6 +1261,7 @@ export default function ModerationPage() {
                           >
                             <Archive className="h-3.5 w-3.5" /> Archive
                           </button>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -1275,7 +1298,7 @@ export default function ModerationPage() {
                 </p>
               </div>
 
-              {filteredEvents.length > 0 && (
+              {filteredEvents.length > 0 && canWriteModeration && (
                 <div className="flex flex-wrap items-center gap-2.5">
                   {/* Select Dropdown Option to Bulk Approve / Actions */}
                   <select
@@ -1288,7 +1311,7 @@ export default function ModerationPage() {
                   >
                     <option value="" disabled>Bulk Selection Actions ▾</option>
                     <option value="select_all">Select All ({filteredEvents.length})</option>
-                    {selectedEventIds.length > 0 && (
+                    {selectedEventIds.length > 0 && canWriteModeration && (
                       <>
                         <option value="approve_selected">✓ Bulk Approve Selected ({selectedEventIds.length})</option>
                         <option value="archive_selected">📦 Bulk Archive Selected ({selectedEventIds.length})</option>
@@ -1499,6 +1522,8 @@ export default function ModerationPage() {
                               >
                                 <Eye className="h-3.5 w-3.5" /> Inspect Details
                               </Link>
+                              {canWriteModeration && (
+                                <>
                               <button
                                 type="button"
                                 onClick={() => handleArchiveToggle('events', evt._id, true, 'event request')}
@@ -1508,6 +1533,9 @@ export default function ModerationPage() {
                               >
                                 <Archive className="h-3.5 w-3.5" /> Archive
                               </button>
+                                </>
+                              )}
+                              {canDeleteEvents && (
                               <button
                                 type="button"
                                 onClick={() => setEventToDelete(evt)}
@@ -1516,6 +1544,9 @@ export default function ModerationPage() {
                               >
                                 <Trash2 className="h-3.5 w-3.5" /> Delete
                               </button>
+                              )}
+                              {canWriteModeration && (
+                                <>
                               <button
                                 onClick={() => handleEventAction(evt._id, 'reject')}
                                 disabled={actionLoadingId === evt._id || bulkActionLoading}
@@ -1523,19 +1554,23 @@ export default function ModerationPage() {
                               >
                                 <X className="h-3.5 w-3.5" /> Reject
                               </button>
-                              <button
-                                onClick={() => handleEventAction(evt._id, 'approve')}
-                                disabled={actionLoadingId === evt._id || bulkActionLoading}
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-bold text-white shadow-md hover:bg-emerald-500 transition-all cursor-pointer"
-                              >
-                                {actionLoadingId === evt._id ? (
-                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                ) : (
-                                  <>
-                                    <Check className="h-3.5 w-3.5" /> Approve Event
-                                  </>
-                                )}
-                              </button>
+                                </>
+                              )}
+                              {canWriteModeration && (
+                                <button
+                                  onClick={() => handleEventAction(evt._id, 'approve')}
+                                  disabled={actionLoadingId === evt._id || bulkActionLoading}
+                                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-bold text-white shadow-md hover:bg-emerald-500 transition-all cursor-pointer"
+                                >
+                                  {actionLoadingId === evt._id ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  ) : (
+                                    <>
+                                      <Check className="h-3.5 w-3.5" /> Approve Event
+                                    </>
+                                  )}
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -1638,6 +1673,7 @@ export default function ModerationPage() {
                               <Eye className="h-3.5 w-3.5" />
                               <span>Review</span>
                             </Link>
+                            {canWriteModeration && (
                             <button
                               type="button"
                               onClick={(e) => {
@@ -1651,6 +1687,8 @@ export default function ModerationPage() {
                               <Archive className="h-3.5 w-3.5" />
                               <span>Archive</span>
                             </button>
+                            )}
+                            {canDeleteEvents && (
                             <button
                               type="button"
                               onClick={(e) => {
@@ -1663,6 +1701,7 @@ export default function ModerationPage() {
                               <Trash2 className="h-3.5 w-3.5" />
                               <span>Delete</span>
                             </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -1831,20 +1870,22 @@ export default function ModerationPage() {
                               >
                                 <Eye className="h-3.5 w-3.5" /> Inspect
                               </Link>
-                              <button
-                                type="button"
-                                onClick={() => handleArchiveToggle(item._archiveType, item._id, false, item._archiveTypeLabel.toLowerCase())}
-                                disabled={actionLoadingId === item._id}
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-500 transition-all cursor-pointer disabled:opacity-50"
-                                title="Restore back to active moderation queue"
-                              >
-                                {actionLoadingId === item._id ? (
-                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                ) : (
-                                  <ArchiveRestore className="h-3.5 w-3.5" />
-                                )}
-                                <span>Restore</span>
-                              </button>
+                              {canWriteModeration && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleArchiveToggle(item._archiveType, item._id, false, item._archiveTypeLabel.toLowerCase())}
+                                  disabled={actionLoadingId === item._id}
+                                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-500 transition-all cursor-pointer disabled:opacity-50"
+                                  title="Restore back to active moderation queue"
+                                >
+                                  {actionLoadingId === item._id ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  ) : (
+                                    <ArchiveRestore className="h-3.5 w-3.5" />
+                                  )}
+                                  <span>Restore</span>
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -2107,33 +2148,39 @@ export default function ModerationPage() {
 
             {/* Footer Actions */}
             <div className="p-4 border-t border-border bg-muted/10 flex items-center justify-between gap-2 flex-shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  const evtToDel = selectedEvent;
-                  setSelectedEvent(null);
-                  setEventToDelete(evtToDel);
-                }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-red-500/10 text-red-600 border border-red-500/20 hover:bg-red-500/20 font-bold transition-all text-xs cursor-pointer"
-              >
-                <Trash2 className="h-3.5 w-3.5" /> Delete Event Permanently
-              </button>
+              <div>
+                {canDeleteEvents && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const evtToDel = selectedEvent;
+                      setSelectedEvent(null);
+                      setEventToDelete(evtToDel);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-red-500/10 text-red-600 border border-red-500/20 hover:bg-red-500/20 font-bold transition-all text-xs cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" /> Delete Event Permanently
+                  </button>
+                )}
+              </div>
               <div className="flex items-center gap-2">
-                <button
-                  onClick={() => handleSyncToWordPress(selectedEvent._id)}
-                  disabled={actionLoadingId === selectedEvent._id}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold transition-all shadow-md text-xs cursor-pointer"
-                >
-                  {actionLoadingId === selectedEvent._id ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" /> Syncing...
-                    </>
-                  ) : (
-                    <>
-                      <Globe className="h-4 w-4" /> Sync to WordPress
-                    </>
-                  )}
-                </button>
+                {canWriteModeration && (
+                  <button
+                    onClick={() => handleSyncToWordPress(selectedEvent._id)}
+                    disabled={actionLoadingId === selectedEvent._id}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold transition-all shadow-md text-xs cursor-pointer"
+                  >
+                    {actionLoadingId === selectedEvent._id ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" /> Syncing...
+                      </>
+                    ) : (
+                      <>
+                        <Globe className="h-4 w-4" /> Sync to WordPress
+                      </>
+                    )}
+                  </button>
+                )}
                 <button
                   onClick={() => setSelectedEvent(null)}
                   className="px-4 py-2 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 font-bold text-rose-700 dark:text-rose-400 transition-all text-xs cursor-pointer"
