@@ -124,6 +124,7 @@ const MODULE_META_FALLBACKS = {
   tickets: { label: 'Support Tickets', sections: ['Support Tickets'] },
   contacts: { label: 'Inquiries & Requests', sections: ['Contact Inquiries', 'Booth Requests', 'Speaker & VIP Requests'] },
   subadmins: { label: 'Subadmins & Roles', sections: ['Subadmins & Roles'] },
+  backups: { label: 'Database Backups', sections: ['Database Backups'] },
   settings: { label: 'CMS & Settings', sections: ['CMS & Settings'] }
 };
 
