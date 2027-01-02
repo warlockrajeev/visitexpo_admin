@@ -206,6 +206,7 @@ export default function AdminNotificationBell() {
         });
 
         if (res.data?.success && res.data.data) {
+          setStreamConnected(true);
           const fetched = res.data.data.notifications || [];
           setNotifications(fetched);
           setUnreadCount(res.data.data.unreadCount || 0);
@@ -234,7 +235,7 @@ export default function AdminNotificationBell() {
           }
         }
       } catch (_) {
-        // Quiet fallback
+        setStreamConnected(false);
       } finally {
         if (!silent) setLoading(false);
       }
@@ -249,7 +250,7 @@ export default function AdminNotificationBell() {
     }
   }, [user, permission, pushConfig]);
 
-  // Initial load + category reload + periodic fallback polling
+  // Initial load + category reload + shared-hosting-safe HTTP polling (20s active tab, zero open SSE sockets)
   useEffect(() => {
     if (!accessToken) return undefined;
     fetchNotifications({ silent: false, category: activeCategory });
@@ -257,7 +258,7 @@ export default function AdminNotificationBell() {
     const interval = setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
       fetchNotifications({ silent: true, category: activeCategory });
-    }, 30000);
+    }, 20000);
 
     const onFocus = () => {
       if (typeof document !== 'undefined' && !document.hidden) {
@@ -271,73 +272,6 @@ export default function AdminNotificationBell() {
       document.removeEventListener('visibilitychange', onFocus);
     };
   }, [accessToken, activeCategory, fetchNotifications]);
-
-  // Real-Time Server-Sent Events (SSE) push stream (<100ms instant arrival)
-  useEffect(() => {
-    if (!accessToken || typeof window === 'undefined' || typeof EventSource === 'undefined') {
-      return undefined;
-    }
-
-    let es = null;
-    let reconnectTimer = null;
-    let closed = false;
-
-    const connect = () => {
-      if (closed) return;
-      try {
-        const streamUrl = `${API_URL}/notifications/admin/stream?token=${encodeURIComponent(accessToken)}`;
-        es = new EventSource(streamUrl);
-
-        es.addEventListener('connected', () => {
-          setStreamConnected(true);
-        });
-
-        es.addEventListener('admin_notification', (event) => {
-          try {
-            const incoming = JSON.parse(event.data);
-            if (!incoming) return;
-
-            const cat = incoming.metadata?.category || 'request';
-            setUnreadCount((prev) => prev + 1);
-            setCategoryCounts((prev) => ({
-              ...prev,
-              all: (prev.all || 0) + 1,
-              ...(Object.prototype.hasOwnProperty.call(prev, cat) ? { [cat]: (prev[cat] || 0) + 1 } : {})
-            }));
-            setNotifications((prev) => {
-              const incomingId = String(incoming._id || incoming.id || '');
-              const deduped = prev.filter((n) => String(n._id || n.id || '') !== incomingId);
-              return [incoming, ...deduped].slice(0, 30);
-            });
-
-            triggerLiveAlertForNotification(incoming);
-          } catch (_) {}
-        });
-
-        es.onerror = () => {
-          setStreamConnected(false);
-          if (es) {
-            es.close();
-            es = null;
-          }
-          if (!closed) {
-            reconnectTimer = setTimeout(connect, 5000);
-          }
-        };
-      } catch (_) {
-        setStreamConnected(false);
-      }
-    };
-
-    connect();
-
-    return () => {
-      closed = true;
-      setStreamConnected(false);
-      if (reconnectTimer) clearTimeout(reconnectTimer);
-      if (es) es.close();
-    };
-  }, [accessToken, triggerLiveAlertForNotification]);
 
   // Close dropdown on outside click
   useEffect(() => {
