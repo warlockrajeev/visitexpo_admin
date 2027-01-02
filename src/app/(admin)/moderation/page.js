@@ -159,7 +159,7 @@ export default function ModerationPage() {
     try {
       const config = {
         headers: { Authorization: `Bearer ${accessToken}` },
-        timeout: 15000
+        timeout: 30000
       };
       const [exRes, claimRes, historyRes, exHistRes, eventRes, eventHistRes, archivedRes] = await Promise.allSettled([
         axios.get(`${API_URL}/admin/pending-exhibitors`, config),

@@ -103,12 +103,12 @@ export default function AdminOverview() {
     }
 
     let cancelled = false;
-    const fetchDashboardData = async () => {
+    const fetchDashboardData = async (attempt = 1) => {
       try {
         setFetchError('');
         const res = await axios.get(`${API_URL}/admin/dashboard`, {
           headers: { Authorization: `Bearer ${accessToken}` },
-          timeout: 15000
+          timeout: 30000
         });
         if (!cancelled && res.data && res.data.success) {
           const freshMetrics = res.data.analytics;
@@ -122,6 +122,10 @@ export default function AdminOverview() {
           }
         }
       } catch (err) {
+        if (!cancelled && attempt < 2 && (!err.response || err.response.status >= 500)) {
+          await new Promise((r) => setTimeout(r, 1500));
+          if (!cancelled) return fetchDashboardData(attempt + 1);
+        }
         console.error('Failed to fetch dashboard data', err);
         if (!cancelled && !hasCachedMetrics) {
           setFetchError(err.response?.data?.error || 'Could not load live dashboard metrics. Check API connectivity and try refreshing.');
