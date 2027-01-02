@@ -2052,11 +2052,23 @@ export default function ModerationPage() {
                     <div>
                       <p className="font-bold text-foreground">{selectedEvent.orgName || selectedEvent.organizer?.name || 'Onboarding Organiser'}</p>
                       <p className="text-[10px] text-muted-foreground">{selectedEvent.orgEmail || selectedEvent.organizer?.contact?.email || 'N/A'}</p>
+                      {Array.isArray(selectedEvent.orgAlternateEmails) && selectedEvent.orgAlternateEmails.length > 0 && (
+                        <p className="text-[10px] text-muted-foreground">
+                          Alt Email(s): <span className="text-foreground font-medium">{selectedEvent.orgAlternateEmails.join(', ')}</span>
+                        </p>
+                      )}
                     </div>
                   </div>
-                  {(selectedEvent.orgPhone || selectedEvent.orgWebsite) && (
+                  {(selectedEvent.orgPhone ||
+                    selectedEvent.orgWebsite ||
+                    (Array.isArray(selectedEvent.orgAlternatePhones) && selectedEvent.orgAlternatePhones.length > 0)) && (
                     <div className="grid grid-cols-2 gap-2 text-[10px] border-t border-border/60 pt-2 text-muted-foreground">
-                      <div>Phone: <strong className="text-foreground">{selectedEvent.orgPhone || 'N/A'}</strong></div>
+                      <div className="space-y-0.5">
+                        <div>Phone: <strong className="text-foreground">{selectedEvent.orgPhone || 'N/A'}</strong></div>
+                        {Array.isArray(selectedEvent.orgAlternatePhones) && selectedEvent.orgAlternatePhones.length > 0 && (
+                          <div>Alt Phone(s): <strong className="text-foreground">{selectedEvent.orgAlternatePhones.join(', ')}</strong></div>
+                        )}
+                      </div>
                       <div>Website: <a href={selectedEvent.orgWebsite} target="_blank" rel="noreferrer" className="text-primary hover:underline">{selectedEvent.orgWebsite || 'N/A'}</a></div>
                     </div>
                   )}

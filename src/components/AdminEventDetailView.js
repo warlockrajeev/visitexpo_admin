@@ -261,6 +261,8 @@ function buildEditForm(ev) {
     orgName: ev.orgName || ev.organizer?.name || '',
     orgEmail: ev.orgEmail || ev.organizer?.contact?.email || ev.organizer?.email || '',
     orgPhone: ev.orgPhone || ev.organizer?.contact?.phone || '',
+    orgAlternateEmails: Array.isArray(ev.orgAlternateEmails) ? ev.orgAlternateEmails.filter(Boolean) : [],
+    orgAlternatePhones: Array.isArray(ev.orgAlternatePhones) ? ev.orgAlternatePhones.filter(Boolean) : [],
     orgWebsite: ev.orgWebsite || ev.organizer?.website || '',
     orgLogo: ev.orgLogo || ev.organizer?.logo || '',
     orgDesc: ev.orgDesc || '',
@@ -482,6 +484,8 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
         orgDisplayName: event.orgName || event.organizer?.name || 'VisitExpo Organiser',
         orgDisplayEmail: event.orgEmail || event.organizer?.contact?.email || event.organizer?.email || '',
         orgDisplayPhone: event.orgPhone || event.organizer?.contact?.phone || '',
+        orgAlternateEmails: Array.isArray(event.orgAlternateEmails) ? event.orgAlternateEmails.filter(Boolean) : [],
+        orgAlternatePhones: Array.isArray(event.orgAlternatePhones) ? event.orgAlternatePhones.filter(Boolean) : [],
         orgDisplayWebsite: event.orgWebsite || event.organizer?.website || '',
         orgDisplayLogo: event.orgLogo || event.organizer?.logo || '',
         showOrganizerDetails: Boolean(event.showOrganizerDetails)
@@ -527,6 +531,8 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
       orgName: form.orgName,
       orgEmail: form.orgEmail,
       orgPhone: form.orgPhone,
+      orgAlternateEmails: Array.isArray(form.orgAlternateEmails) ? form.orgAlternateEmails.map((s) => String(s || '').trim()).filter(Boolean) : [],
+      orgAlternatePhones: Array.isArray(form.orgAlternatePhones) ? form.orgAlternatePhones.map((s) => String(s || '').trim()).filter(Boolean) : [],
       orgWebsite: form.orgWebsite,
       orgLogo: form.orgLogo,
       orgDesc: form.orgDesc,
@@ -872,6 +878,20 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
         orgName: form.orgName.trim(),
         orgEmail: form.orgEmail.trim(),
         orgPhone: form.orgPhone.trim(),
+        orgAlternateEmails: Array.from(
+          new Set(
+            (form.orgAlternateEmails || [])
+              .map((s) => String(s || '').trim())
+              .filter(Boolean)
+          )
+        ),
+        orgAlternatePhones: Array.from(
+          new Set(
+            (form.orgAlternatePhones || [])
+              .map((s) => String(s || '').trim())
+              .filter(Boolean)
+          )
+        ),
         orgWebsite: form.orgWebsite.trim(),
         orgLogo: form.orgLogo.trim(),
         orgDesc: form.orgDesc.trim(),
@@ -2665,26 +2685,124 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
                               />
                             </div>
                             <div>
-                              <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
-                                Organiser Email
-                              </label>
+                              <div className="flex items-center justify-between mb-1">
+                                <label className="block text-[10px] font-bold uppercase text-zinc-500">
+                                  Organiser Email
+                                </label>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setForm((p) => ({
+                                      ...p,
+                                      orgAlternateEmails: [...(p.orgAlternateEmails || []), '']
+                                    }))
+                                  }
+                                  className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[#FF2E63] hover:underline cursor-pointer"
+                                >
+                                  <Plus className="h-3 w-3" /> Add Alternate
+                                </button>
+                              </div>
                               <input
                                 type="email"
                                 value={form.orgEmail}
                                 onChange={(e) => setForm((p) => ({ ...p, orgEmail: e.target.value }))}
                                 className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs text-zinc-900 outline-none focus:border-[#FF2E63]"
                               />
+                              {Array.isArray(form.orgAlternateEmails) && form.orgAlternateEmails.length > 0 && (
+                                <div className="mt-2 space-y-1.5">
+                                  {form.orgAlternateEmails.map((altMail, idx) => (
+                                    <div key={idx} className="flex items-center gap-1.5">
+                                      <input
+                                        type="email"
+                                        value={altMail}
+                                        placeholder={`Alternate email #${idx + 1}`}
+                                        onChange={(e) => {
+                                          const val = e.target.value;
+                                          setForm((p) => {
+                                            const next = [...(p.orgAlternateEmails || [])];
+                                            next[idx] = val;
+                                            return { ...p, orgAlternateEmails: next };
+                                          });
+                                        }}
+                                        className="flex-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs text-zinc-900 outline-none focus:border-[#FF2E63]"
+                                      />
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setForm((p) => ({
+                                            ...p,
+                                            orgAlternateEmails: (p.orgAlternateEmails || []).filter((_, i) => i !== idx)
+                                          }))
+                                        }
+                                        className="p-1 text-zinc-400 hover:text-rose-600 cursor-pointer"
+                                        title="Remove alternate email"
+                                      >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                      </button>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
                             </div>
                             <div>
-                              <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
-                                Organiser Phone
-                              </label>
+                              <div className="flex items-center justify-between mb-1">
+                                <label className="block text-[10px] font-bold uppercase text-zinc-500">
+                                  Organiser Phone
+                                </label>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setForm((p) => ({
+                                      ...p,
+                                      orgAlternatePhones: [...(p.orgAlternatePhones || []), '+91 ']
+                                    }))
+                                  }
+                                  className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[#FF2E63] hover:underline cursor-pointer"
+                                >
+                                  <Plus className="h-3 w-3" /> Add Alternate
+                                </button>
+                              </div>
                               <input
                                 type="text"
                                 value={form.orgPhone}
                                 onChange={(e) => setForm((p) => ({ ...p, orgPhone: e.target.value }))}
                                 className="w-full rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs text-zinc-900 outline-none focus:border-[#FF2E63]"
                               />
+                              {Array.isArray(form.orgAlternatePhones) && form.orgAlternatePhones.length > 0 && (
+                                <div className="mt-2 space-y-1.5">
+                                  {form.orgAlternatePhones.map((altPhone, idx) => (
+                                    <div key={idx} className="flex items-center gap-1.5">
+                                      <input
+                                        type="text"
+                                        value={altPhone}
+                                        placeholder={`Alternate phone #${idx + 1} (e.g. +91 9876543210)`}
+                                        onChange={(e) => {
+                                          const val = e.target.value;
+                                          setForm((p) => {
+                                            const next = [...(p.orgAlternatePhones || [])];
+                                            next[idx] = val;
+                                            return { ...p, orgAlternatePhones: next };
+                                          });
+                                        }}
+                                        className="flex-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs text-zinc-900 outline-none focus:border-[#FF2E63]"
+                                      />
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setForm((p) => ({
+                                            ...p,
+                                            orgAlternatePhones: (p.orgAlternatePhones || []).filter((_, i) => i !== idx)
+                                          }))
+                                        }
+                                        className="p-1 text-zinc-400 hover:text-rose-600 cursor-pointer"
+                                        title="Remove alternate phone"
+                                      >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                      </button>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
                             </div>
                             <div>
                               <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
@@ -2750,7 +2868,10 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
                           {live.orgDesc && (
                             <p className="text-xs text-zinc-600 leading-relaxed pt-1">{live.orgDesc}</p>
                           )}
-                          {(live.orgDisplayEmail || live.orgDisplayPhone) && (
+                          {(live.orgDisplayEmail ||
+                            live.orgDisplayPhone ||
+                            (Array.isArray(live.orgAlternateEmails) && live.orgAlternateEmails.length > 0) ||
+                            (Array.isArray(live.orgAlternatePhones) && live.orgAlternatePhones.length > 0)) && (
                             <div className="flex flex-wrap items-center gap-4 text-xs text-zinc-600 pt-2 border-t border-zinc-100">
                               {live.orgDisplayEmail && (
                                 <span className="flex items-center gap-1.5">
@@ -2758,12 +2879,28 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
                                   <span>{live.orgDisplayEmail}</span>
                                 </span>
                               )}
+                              {Array.isArray(live.orgAlternateEmails) &&
+                                live.orgAlternateEmails.map((altMail, idx) => (
+                                  <span key={`alt-email-${idx}`} className="flex items-center gap-1.5">
+                                    <Mail className="h-3.5 w-3.5 text-zinc-400" />
+                                    <span>{altMail}</span>
+                                    <span className="text-[9px] font-bold uppercase px-1.5 py-0.2 rounded bg-zinc-100 text-zinc-500">Alt</span>
+                                  </span>
+                                ))}
                               {live.orgDisplayPhone && (
                                 <span className="flex items-center gap-1.5">
                                   <Phone className="h-3.5 w-3.5 text-zinc-400" />
                                   <span>{live.orgDisplayPhone}</span>
                                 </span>
                               )}
+                              {Array.isArray(live.orgAlternatePhones) &&
+                                live.orgAlternatePhones.map((altPhone, idx) => (
+                                  <span key={`alt-phone-${idx}`} className="flex items-center gap-1.5">
+                                    <Phone className="h-3.5 w-3.5 text-zinc-400" />
+                                    <span>{altPhone}</span>
+                                    <span className="text-[9px] font-bold uppercase px-1.5 py-0.2 rounded bg-zinc-100 text-zinc-500">Alt</span>
+                                  </span>
+                                ))}
                             </div>
                           )}
                         </>
@@ -4145,19 +4282,49 @@ export default function AdminEventDetailView({ eventId, source = 'events' }) {
                   <span className="text-[10px] font-bold uppercase text-zinc-400 block">Organiser Name</span>
                   <p className="font-bold text-zinc-900 mt-0.5">{live.orgDisplayName}</p>
                 </div>
-                <div className="rounded-xl border border-zinc-100 bg-zinc-50/70 p-2.5">
+                <div className="rounded-xl border border-zinc-100 bg-zinc-50/70 p-2.5 space-y-1">
                   <span className="text-[10px] font-bold uppercase text-zinc-400 flex items-center gap-1">
                     <Mail className="h-3 w-3" /> Email
                   </span>
-                  <p className="font-semibold text-zinc-900 break-all mt-0.5">
+                  <p className="font-semibold text-zinc-900 break-all">
                     {live.orgDisplayEmail || 'Not provided'}
                   </p>
+                  {Array.isArray(live.orgAlternateEmails) && live.orgAlternateEmails.length > 0 && (
+                    <div className="pt-1 mt-1 border-t border-zinc-200/70 space-y-1">
+                      <span className="text-[9px] font-bold uppercase text-zinc-400 block">
+                        Alternate Email{live.orgAlternateEmails.length > 1 ? 's' : ''}
+                      </span>
+                      {live.orgAlternateEmails.map((altMail, idx) => (
+                        <p key={`sidebar-alt-mail-${idx}`} className="font-semibold text-zinc-800 break-all flex items-center gap-1.5">
+                          <span>{altMail}</span>
+                          <span className="text-[9px] font-bold uppercase px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-600 border border-indigo-200 shrink-0">
+                            Alt
+                          </span>
+                        </p>
+                      ))}
+                    </div>
+                  )}
                 </div>
-                <div className="rounded-xl border border-zinc-100 bg-zinc-50/70 p-2.5">
+                <div className="rounded-xl border border-zinc-100 bg-zinc-50/70 p-2.5 space-y-1">
                   <span className="text-[10px] font-bold uppercase text-zinc-400 flex items-center gap-1">
                     <Phone className="h-3 w-3" /> Phone
                   </span>
-                  <p className="font-semibold text-zinc-900 mt-0.5">{live.orgDisplayPhone || 'Not provided'}</p>
+                  <p className="font-semibold text-zinc-900">{live.orgDisplayPhone || 'Not provided'}</p>
+                  {Array.isArray(live.orgAlternatePhones) && live.orgAlternatePhones.length > 0 && (
+                    <div className="pt-1 mt-1 border-t border-zinc-200/70 space-y-1">
+                      <span className="text-[9px] font-bold uppercase text-zinc-400 block">
+                        Alternate Phone{live.orgAlternatePhones.length > 1 ? 's' : ''}
+                      </span>
+                      {live.orgAlternatePhones.map((altPhone, idx) => (
+                        <p key={`sidebar-alt-phone-${idx}`} className="font-semibold text-zinc-800 flex items-center gap-1.5">
+                          <span>{altPhone}</span>
+                          <span className="text-[9px] font-bold uppercase px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                            Alt
+                          </span>
+                        </p>
+                      ))}
+                    </div>
+                  )}
                 </div>
                 {live.orgDisplayWebsite && (
                   <div className="rounded-xl border border-zinc-100 bg-zinc-50/70 p-2.5">

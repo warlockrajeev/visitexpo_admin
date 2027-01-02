@@ -1408,6 +1408,28 @@ export default function OrganizersPage() {
                         <span>{selectedOrganizer.phone}</span>
                       </a>
                     )}
+                    {Array.isArray(selectedOrganizer.alternateEmails) &&
+                      selectedOrganizer.alternateEmails.map((altMail, idx) => (
+                        <a
+                          key={`org-alt-mail-${idx}`}
+                          href={`mailto:${altMail}`}
+                          className="inline-flex items-center gap-1 hover:text-foreground"
+                        >
+                          <Mail className="h-3.5 w-3.5" />
+                          <span>Alt: {altMail}</span>
+                        </a>
+                      ))}
+                    {Array.isArray(selectedOrganizer.alternatePhones) &&
+                      selectedOrganizer.alternatePhones.map((altPhone, idx) => (
+                        <a
+                          key={`org-alt-phone-${idx}`}
+                          href={`tel:${altPhone}`}
+                          className="inline-flex items-center gap-1 hover:text-foreground"
+                        >
+                          <Phone className="h-3.5 w-3.5" />
+                          <span>Alt: {altPhone}</span>
+                        </a>
+                      ))}
                   </div>
                 </div>
               </div>

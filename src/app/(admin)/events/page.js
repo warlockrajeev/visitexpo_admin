@@ -34,6 +34,7 @@ import {
   Check,
   Edit,
   Trash2,
+  Plus,
   Clock,
   Eye,
   EyeOff,
@@ -547,6 +548,8 @@ export default function AdminEventsPage() {
       orgName: event.orgName || event.organizer?.name || '',
       orgEmail: event.orgEmail || event.organizer?.email || '',
       orgPhone: event.orgPhone || event.organizer?.contact?.phone || '',
+      orgAlternateEmails: Array.isArray(event.orgAlternateEmails) ? event.orgAlternateEmails.filter(Boolean) : [],
+      orgAlternatePhones: Array.isArray(event.orgAlternatePhones) ? event.orgAlternatePhones.filter(Boolean) : [],
       orgWebsite: event.orgWebsite || event.organizer?.website || '',
       orgDesc: event.orgDesc || '',
       orgLogo: event.orgLogo || event.organizer?.logo || '',
@@ -625,6 +628,12 @@ export default function AdminEventsPage() {
         orgName: editingEvent.orgName,
         orgEmail: editingEvent.orgEmail,
         orgPhone: editingEvent.orgPhone,
+        orgAlternateEmails: Array.from(
+          new Set((editingEvent.orgAlternateEmails || []).map((s) => String(s || '').trim()).filter(Boolean))
+        ),
+        orgAlternatePhones: Array.from(
+          new Set((editingEvent.orgAlternatePhones || []).map((s) => String(s || '').trim()).filter(Boolean))
+        ),
         orgWebsite: editingEvent.orgWebsite,
         orgDesc: editingEvent.orgDesc,
         orgLogo: editingEvent.orgLogo,
@@ -1226,6 +1235,18 @@ export default function AdminEventsPage() {
                           <p className="text-[10px] text-muted-foreground truncate" title={event.orgEmail || event.organizer?.email}>
                             {event.orgEmail || event.organizer?.email || 'organizer@visitexpo.in'}
                           </p>
+                          {((Array.isArray(event.orgAlternateEmails) && event.orgAlternateEmails.length > 0) ||
+                            (Array.isArray(event.orgAlternatePhones) && event.orgAlternatePhones.length > 0)) && (
+                            <p
+                              className="text-[9px] text-primary font-semibold truncate"
+                              title={[
+                                ...(event.orgAlternateEmails || []).map((e) => `Alt Email: ${e}`),
+                                ...(event.orgAlternatePhones || []).map((p) => `Alt Phone: ${p}`)
+                              ].join(' | ')}
+                            >
+                              +{((event.orgAlternateEmails?.length || 0) + (event.orgAlternatePhones?.length || 0))} alt contact{((event.orgAlternateEmails?.length || 0) + (event.orgAlternatePhones?.length || 0)) > 1 ? 's' : ''}
+                            </p>
+                          )}
                           {canWriteEvents ? (
                             <button
                               type="button"
@@ -1653,9 +1674,23 @@ export default function AdminEventsPage() {
 
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-bold text-muted-foreground uppercase mb-1">
-                        Official Email
-                      </label>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block text-xs font-bold text-muted-foreground uppercase">
+                          Official Email
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditingEvent((prev) => ({
+                              ...prev,
+                              orgAlternateEmails: [...(prev.orgAlternateEmails || []), '']
+                            }))
+                          }
+                          className="inline-flex items-center gap-0.5 text-[10px] font-bold text-primary hover:underline cursor-pointer"
+                        >
+                          <Plus className="h-3 w-3" /> Add Alternate
+                        </button>
+                      </div>
                       <input
                         type="email"
                         name="orgEmail"
@@ -1664,11 +1699,60 @@ export default function AdminEventsPage() {
                         placeholder="name@company.com"
                         className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
                       />
+                      {Array.isArray(editingEvent.orgAlternateEmails) && editingEvent.orgAlternateEmails.length > 0 && (
+                        <div className="mt-2 space-y-1.5">
+                          {editingEvent.orgAlternateEmails.map((altMail, idx) => (
+                            <div key={idx} className="flex items-center gap-1.5">
+                              <input
+                                type="email"
+                                value={altMail}
+                                placeholder={`Alternate email #${idx + 1}`}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setEditingEvent((prev) => {
+                                    const next = [...(prev.orgAlternateEmails || [])];
+                                    next[idx] = val;
+                                    return { ...prev, orgAlternateEmails: next };
+                                  });
+                                }}
+                                className="flex-1 rounded-xl border border-border bg-background px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEditingEvent((prev) => ({
+                                    ...prev,
+                                    orgAlternateEmails: (prev.orgAlternateEmails || []).filter((_, i) => i !== idx)
+                                  }))
+                                }
+                                className="p-1.5 text-muted-foreground hover:text-destructive cursor-pointer"
+                                title="Remove alternate email"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-muted-foreground uppercase mb-1">
-                        Contact Phone
-                      </label>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block text-xs font-bold text-muted-foreground uppercase">
+                          Contact Phone
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditingEvent((prev) => ({
+                              ...prev,
+                              orgAlternatePhones: [...(prev.orgAlternatePhones || []), '+91 ']
+                            }))
+                          }
+                          className="inline-flex items-center gap-0.5 text-[10px] font-bold text-primary hover:underline cursor-pointer"
+                        >
+                          <Plus className="h-3 w-3" /> Add Alternate
+                        </button>
+                      </div>
                       <input
                         type="text"
                         name="orgPhone"
@@ -1677,6 +1761,41 @@ export default function AdminEventsPage() {
                         placeholder="+91 98765 xxxx"
                         className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
                       />
+                      {Array.isArray(editingEvent.orgAlternatePhones) && editingEvent.orgAlternatePhones.length > 0 && (
+                        <div className="mt-2 space-y-1.5">
+                          {editingEvent.orgAlternatePhones.map((altPhone, idx) => (
+                            <div key={idx} className="flex items-center gap-1.5">
+                              <input
+                                type="text"
+                                value={altPhone}
+                                placeholder={`Alternate phone #${idx + 1}`}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setEditingEvent((prev) => {
+                                    const next = [...(prev.orgAlternatePhones || [])];
+                                    next[idx] = val;
+                                    return { ...prev, orgAlternatePhones: next };
+                                  });
+                                }}
+                                className="flex-1 rounded-xl border border-border bg-background px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEditingEvent((prev) => ({
+                                    ...prev,
+                                    orgAlternatePhones: (prev.orgAlternatePhones || []).filter((_, i) => i !== idx)
+                                  }))
+                                }
+                                className="p-1.5 text-muted-foreground hover:text-destructive cursor-pointer"
+                                title="Remove alternate phone"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
 
